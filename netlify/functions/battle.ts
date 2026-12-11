@@ -55,6 +55,19 @@ async function ensureHero(
   return data.hero
 }
 
+function isLocalDev(): boolean {
+  return process.env.NETLIFY_DEV === 'true' || process.env.CONTEXT === 'dev'
+}
+
+function isGatewayFreeTierError(err: unknown): boolean {
+  const msg = err instanceof Error ? err.message : String(err)
+  return (
+    msg.includes('Direct AI Gateway access') ||
+    msg.includes('free tier') ||
+    msg.includes('403')
+  )
+}
+
 function simulateBattle(a: DeveloperRow, b: DeveloperRow) {
   let hpA = 100 + a.defense * 0.6 + a.level * 0.5
   let hpB = 100 + b.defense * 0.6 + b.level * 0.5
@@ -125,14 +138,26 @@ Opponent: @${opponent.username} (${opponent.hero_class}, Lvl ${opponent.level}, 
 Winner: @${outcome.winner} in ${outcome.rounds} rounds.
 Keep it energetic, developer-themed, and exactly 3 sentences.`
 
-    const geminiRes = await ai.models.generateContent({
-      model: 'gemini-3.8-flash',
-      contents: battlePrompt,
-    })
+    let commentary: string
+    try {
+      const geminiRes = await ai.models.generateContent({
+        model: 'gemini-3.8-flash',
+        contents: battlePrompt,
+      })
 
-    const commentary =
-      geminiRes.text?.trim() ||
-      `@${challenger.username} and @${opponent.username} clashed in a fierce ${outcome.rounds}-round duel. Ultimately, @${outcome.winner} landed the decisive merge-conflict strike to claim victory.`
+      commentary =
+        geminiRes.text?.trim() ||
+        `@${challenger.username} and @${opponent.username} clashed in a fierce ${outcome.rounds}-round duel. Ultimately, @${outcome.winner} landed the decisive merge-conflict strike to claim victory.`
+    } catch (aiErr) {
+      if (!isLocalDev() && !isGatewayFreeTierError(aiErr)) {
+        throw aiErr
+      }
+      const loser =
+        outcome.winner === challenger.username
+          ? opponent.username
+          : challenger.username
+      commentary = `@${challenger.username} opened the ${outcome.rounds}-round clash with a relentless barrage, while @${opponent.username} countered with ironclad CI/CD defenses. After trading heavy commits, @${outcome.winner} bypassed @${loser}'s guard with a critical production hotfix. Victory goes to @${outcome.winner} in a thrilling ${outcome.rounds}-round showdown!`
+    }
 
     const db = getDatabase()
     const inserted = await db.sql`

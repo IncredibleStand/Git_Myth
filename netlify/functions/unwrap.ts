@@ -55,6 +55,54 @@ function clampStat(val: number): number {
   return Math.max(45, Math.min(99, n))
 }
 
+function isLocalDev(): boolean {
+  return process.env.NETLIFY_DEV === 'true' || process.env.CONTEXT === 'dev'
+}
+
+function isGatewayFreeTierError(err: unknown): boolean {
+  const msg = err instanceof Error ? err.message : String(err)
+  return (
+    msg.includes('Direct AI Gateway access') ||
+    msg.includes('free tier') ||
+    msg.includes('403')
+  )
+}
+
+function buildLocalFallbackHero(
+  username: string,
+  topLanguage: string,
+  commits2026: number,
+  publicRepos: number,
+  level: number
+): {
+  stats: GeminiHeroStats
+  narrative: ClaudeNarrative
+  modelsUsed: Record<string, string>
+} {
+  const seed = username
+    .split('')
+    .reduce((acc, ch) => acc + ch.charCodeAt(0), 0)
+  return {
+    stats: {
+      hero_class: `${topLanguage} Vanguard`,
+      hero_title: `Keeper of ${publicRepos} Repositories`,
+      signature_weapon: `${topLanguage} Blade of Mainline`,
+      attack: clampStat(55 + ((seed + commits2026) % 40)),
+      defense: clampStat(55 + ((seed * 3 + publicRepos) % 40)),
+      speed: clampStat(55 + ((seed * 7 + level) % 40)),
+    },
+    narrative: {
+      saga: `Across 2026, @${username} forged ${commits2026} commits in ${topLanguage} across ${publicRepos} public repositories. Every pull request landed with surgical precision.`,
+      roast: `Allegedly pushed to main on a Friday and called it "continuous delivery." Still, the build somehow stayed green.`,
+      quest_2027: `In 2027, @${username} will conquer production latency and ship zero-bug releases.`,
+    },
+    modelsUsed: {
+      stats_engine: 'local-dev-fallback (AI Gateway active in prod)',
+      lore_engine: 'local-dev-fallback (AI Gateway active in prod)',
+    },
+  }
+}
+
 function computeMetrics(
   user: GitHubUser,
   repos: GitHubRepo[],
@@ -195,54 +243,97 @@ Followers: ${ghUser.followers}
 Level: ${metrics.level}
 XP: ${metrics.xp}`
 
-    const [geminiRes, claudeRes] = await Promise.all([
-      ai.models.generateContent({
-        model: 'gemini-3.8-flash',
-        contents: `Generate an RPG character sheet for this 2026 developer:\n${promptContext}`,
-        config: {
-          responseMimeType: 'application/json',
-          responseSchema: {
-            type: Type.OBJECT,
-            properties: {
-              hero_class: { type: Type.STRING, description: 'Creative 2-3 word RPG class' },
-              hero_title: { type: Type.STRING, description: 'Epic 3-5 word epithet' },
-              signature_weapon: { type: Type.STRING, description: 'Tech-themed RPG weapon' },
-              attack: { type: Type.INTEGER, description: 'Stat between 45 and 99' },
-              defense: { type: Type.INTEGER, description: 'Stat between 45 and 99' },
-              speed: { type: Type.INTEGER, description: 'Stat between 45 and 99' },
+    let stats: GeminiHeroStats
+    let narrative: ClaudeNarrative
+    let modelsUsed: Record<string, string> | string[] = [
+      'gemini-3.8-flash',
+      'claude-sonnet-5-5',
+    ]
+    let responseSource = 'netlify-ai-gateway-live'
+
+    try {
+      const [geminiRes, claudeRes] = await Promise.all([
+        ai.models.generateContent({
+          model: 'gemini-3.8-flash',
+          contents: `Generate an RPG character sheet for this 2026 developer:\n${promptContext}`,
+          config: {
+            responseMimeType: 'application/json',
+            responseSchema: {
+              type: Type.OBJECT,
+              properties: {
+                hero_class: {
+                  type: Type.STRING,
+                  description: 'Creative 2-3 word RPG class',
+                },
+                hero_title: {
+                  type: Type.STRING,
+                  description: 'Epic 3-5 word epithet',
+                },
+                signature_weapon: {
+                  type: Type.STRING,
+                  description: 'Tech-themed RPG weapon',
+                },
+                attack: {
+                  type: Type.INTEGER,
+                  description: 'Stat between 45 and 99',
+                },
+                defense: {
+                  type: Type.INTEGER,
+                  description: 'Stat between 45 and 99',
+                },
+                speed: {
+                  type: Type.INTEGER,
+                  description: 'Stat between 45 and 99',
+                },
+              },
+              required: [
+                'hero_class',
+                'hero_title',
+                'signature_weapon',
+                'attack',
+                'defense',
+                'speed',
+              ],
             },
-            required: [
-              'hero_class',
-              'hero_title',
-              'signature_weapon',
-              'attack',
-              'defense',
-              'speed',
-            ],
           },
-        },
-      }),
-      anthropic.messages.create({
-        model: 'claude-sonnet-5-5',
-        max_tokens: 450,
-        messages: [
-          {
-            role: 'user',
-            content: `You are an RPG narrator for CommitQuest 2026 Unwrapped. Return ONLY valid JSON with keys "saga" (2 epic sentences about their 2026 coding year), "roast" (2 witty, playful sentences roasting their commit habits), and "quest_2027" (1 bold prophecy for 2027). Do not include markdown fences.\n\n${promptContext}`,
-          },
-        ],
-      }),
-    ])
+        }),
+        anthropic.messages.create({
+          model: 'claude-sonnet-5-5',
+          max_tokens: 450,
+          messages: [
+            {
+              role: 'user',
+              content: `You are an RPG narrator for CommitQuest 2026 Unwrapped. Return ONLY valid JSON with keys "saga" (2 epic sentences about their 2026 coding year), "roast" (2 witty, playful sentences roasting their commit habits), and "quest_2027" (1 bold prophecy for 2027). Do not include markdown fences.\n\n${promptContext}`,
+            },
+          ],
+        }),
+      ])
 
-    const geminiText = geminiRes.text || '{}'
-    const stats = JSON.parse(geminiText) as GeminiHeroStats
+      const geminiText = geminiRes.text || '{}'
+      stats = JSON.parse(geminiText) as GeminiHeroStats
 
-    const claudeBlock = claudeRes.content.find((b) => b.type === 'text')
-    const claudeRaw = claudeBlock && 'text' in claudeBlock ? claudeBlock.text : '{}'
-    const cleanedClaude = claudeRaw.replace(/```json|```/g, '').trim()
-    const narrative = JSON.parse(cleanedClaude) as ClaudeNarrative
+      const claudeBlock = claudeRes.content.find((b) => b.type === 'text')
+      const claudeRaw =
+        claudeBlock && 'text' in claudeBlock ? claudeBlock.text : '{}'
+      const cleanedClaude = claudeRaw.replace(/```json|```/g, '').trim()
+      narrative = JSON.parse(cleanedClaude) as ClaudeNarrative
+    } catch (aiErr) {
+      if (!isLocalDev() && !isGatewayFreeTierError(aiErr)) {
+        throw aiErr
+      }
+      const fallback = buildLocalFallbackHero(
+        ghUser.login.toLowerCase(),
+        metrics.top_language,
+        metrics.commits_2026,
+        ghUser.public_repos,
+        metrics.level
+      )
+      stats = fallback.stats
+      narrative = fallback.narrative
+      modelsUsed = fallback.modelsUsed
+      responseSource = 'local-dev-fallback'
+    }
 
-    const modelsUsed = ['gemini-3.8-flash', 'claude-sonnet-5-5']
     const canonicalUsername = ghUser.login.toLowerCase()
 
     const upserted = await db.sql`
@@ -296,7 +387,7 @@ XP: ${metrics.xp}`
     `
 
     return Response.json({
-      source: 'netlify-ai-gateway-live',
+      source: responseSource,
       hero: upserted[0],
     })
   } catch (err) {
