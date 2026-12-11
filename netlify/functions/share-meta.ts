@@ -18,6 +18,7 @@ function escapeAttr(str: string): string {
 export default async function handler(req: Request): Promise<Response> {
   const url = new URL(req.url)
   const heroMatch = url.pathname.match(/^\/hero\/([^/]+)/)
+  const vsMatch = url.pathname.match(/^\/vs\/([^/]+)/)
   const battleMatch = url.pathname.match(/^\/battle\/([^/]+)\/([^/]+)/)
 
   let title = "CommitQuest '26 — 2026 Developer RPG & Unwrapped"
@@ -44,6 +45,11 @@ export default async function handler(req: Request): Promise<Response> {
       } else {
         title = `@${username} — CommitQuest 2026`
       }
+    } else if (vsMatch && vsMatch[1]) {
+      const username = decodeURIComponent(vsMatch[1]).toLowerCase()
+      title = `Can you beat @${username}? — CommitQuest 2026`
+      description = `Compare your 2026 GitHub stats against @${username} and clash in the CommitQuest Arena.`
+      ogImage = `${url.origin}/api/og?user=${encodeURIComponent(username)}`
     } else if (battleMatch && battleMatch[1] && battleMatch[2]) {
       const c = decodeURIComponent(battleMatch[1]).toLowerCase()
       const o = decodeURIComponent(battleMatch[2]).toLowerCase()

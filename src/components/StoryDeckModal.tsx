@@ -32,6 +32,7 @@ export function StoryDeckModal({
   onBattleHero,
 }: StoryDeckModalProps) {
   const [slide, setSlide] = useState(0)
+  const [slideElapsedMs, setSlideElapsedMs] = useState(0)
   const [paused, setPaused] = useState(false)
   const [track, setTrack] = useState<TrackMode>('lofi')
   const [copied, setCopied] = useState(false)
@@ -74,20 +75,29 @@ export function StoryDeckModal({
   }
 
   const nextSlide = useCallback(() => {
+    setSlideElapsedMs(0)
     setSlide((s) => (s < SLIDE_COUNT - 1 ? s + 1 : s))
   }, [])
 
   const prevSlide = useCallback(() => {
+    setSlideElapsedMs(0)
     setSlide((s) => (s > 0 ? s - 1 : 0))
   }, [])
 
   useEffect(() => {
-    if (paused || slide >= SLIDE_COUNT - 1) return
-    const timer = window.setTimeout(() => {
-      nextSlide()
-    }, SLIDE_DURATION_MS)
-    return () => window.clearTimeout(timer)
-  }, [slide, paused, nextSlide])
+    if (paused || drawer !== 'none' || slide >= SLIDE_COUNT - 1) return
+    const interval = window.setInterval(() => {
+      setSlideElapsedMs((prev) => {
+        const next = prev + 50
+        if (next >= SLIDE_DURATION_MS) {
+          setSlide((s) => (s < SLIDE_COUNT - 1 ? s + 1 : s))
+          return 0
+        }
+        return next
+      })
+    }, 50)
+    return () => window.clearInterval(interval)
+  }, [slide, paused, drawer])
 
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
@@ -284,8 +294,8 @@ export function StoryDeckModal({
                   className="w-24 h-24 rounded-2xl object-cover"
                 />
               </div>
-              <h2 className="anim-stagger-2 font-display text-[clamp(1.35rem,6vw,2.2rem)] font-extrabold tracking-tight leading-tight mb-3 break-words">
-                Hey, @{hero.username}.
+              <h2 className="anim-stagger-2 font-display text-[clamp(1.25rem,5.5vw,2rem)] font-extrabold tracking-tight leading-tight mb-3 break-words">
+                Hey, @{hero.username}
               </h2>
               <p className="anim-stagger-3 text-lg font-bold leading-snug">
                 You shipped {hero.commits_2026} commits across {hero.public_repos}{' '}
@@ -344,7 +354,7 @@ export function StoryDeckModal({
               YOUR 2026 RPG CLASS
             </div>
             <div>
-              <h2 className="anim-stagger-2 font-display text-[clamp(1.7rem,7.2vw,2.85rem)] font-extrabold uppercase leading-[1.05] mb-3 break-normal">
+              <h2 className="anim-stagger-2 font-display text-[clamp(1.55rem,6.5vw,2.6rem)] font-extrabold uppercase leading-[1.08] mb-3 break-normal">
                 {hero.hero_class}
               </h2>
               <p className="anim-stagger-3 text-lg font-bold italic">
@@ -810,7 +820,7 @@ export function StoryDeckModal({
                   className="hover:text-[#ccff33] font-bold cursor-pointer flex items-center"
                 >
                   <Sword className="w-3 h-3 mr-1" />
-                  BATTLE HERO →
+                  VS A FRIEND →
                 </button>
               </div>
             </div>

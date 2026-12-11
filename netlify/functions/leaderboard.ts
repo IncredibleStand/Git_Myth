@@ -13,6 +13,35 @@ export default async function handler(req: Request): Promise<Response> {
   try {
     const db = getDatabase()
 
+    await db.sql`
+      CREATE TABLE IF NOT EXISTS developers (
+        username TEXT PRIMARY KEY,
+        avatar_url TEXT NOT NULL,
+        name TEXT,
+        public_repos INTEGER DEFAULT 0,
+        followers INTEGER DEFAULT 0,
+        commits_2026 INTEGER DEFAULT 0,
+        top_language TEXT NOT NULL,
+        hero_class TEXT NOT NULL,
+        hero_title TEXT NOT NULL,
+        level INTEGER NOT NULL,
+        xp INTEGER NOT NULL,
+        attack INTEGER NOT NULL,
+        defense INTEGER NOT NULL,
+        speed INTEGER NOT NULL,
+        signature_weapon TEXT NOT NULL,
+        saga TEXT NOT NULL,
+        roast TEXT NOT NULL,
+        quest_2027 TEXT NOT NULL,
+        models_used JSONB NOT NULL,
+        quest_accepted BOOLEAN DEFAULT FALSE,
+        updated_at TIMESTAMPTZ DEFAULT NOW()
+      )
+    `
+    await db.sql`
+      ALTER TABLE developers ADD COLUMN IF NOT EXISTS quest_accepted BOOLEAN DEFAULT FALSE
+    `
+
     const [developers, recentBattles, statsRows] = await Promise.all([
       db.sql`
         SELECT username, avatar_url, name, hero_class, hero_title, level, xp,

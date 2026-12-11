@@ -29,6 +29,12 @@
   force = true
 
 [[redirects]]
+  from = "/vs/*"
+  to = "/.netlify/functions/share-meta"
+  status = 200
+  force = true
+
+[[redirects]]
   from = "/*"
   to = "/index.html"
   status = 200

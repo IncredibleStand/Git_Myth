@@ -9,6 +9,7 @@ import { BattleStage } from './components/BattleStage'
 import { HeroAvatarSvg, type AvatarHero } from './components/HeroAvatarSvg'
 import { StoryDeckModal } from './components/StoryDeckModal'
 import { SummoningRitual } from './components/SummoningRitual'
+import { VsChallengeView } from './components/VsChallengeView'
 import { soundtrack } from './utils/soundtrack'
 import type { BattleResponse, Hero, LeaderboardResponse } from './types'
 
@@ -603,8 +604,8 @@ export function App() {
           </h1>
 
           <p className="mx-auto mt-6 max-w-2xl text-sm leading-relaxed text-white/55 sm:text-base">
-            Forge your 2026 GitHub history into an 8-slide RPG chronicle,
-            combat stats, collectible cards, and head-to-head arena duels.
+            Every late-night push, weekend breakthrough, and shipped
+            feature—reimagined as your 2026 legend.
           </p>
 
           {/* Command bar */}
@@ -992,9 +993,31 @@ export function App() {
         <StoryDeckModal
           hero={hero}
           onClose={() => setStoryOpen(false)}
-          onBattleHero={startDuelFromStory}
+          onBattleHero={(u) => {
+            setStoryOpen(false)
+            setChallengerInput(u)
+            setBattleStageOpen(false)
+            window.history.replaceState(null, '', `/vs/${u}`)
+            setVsHero(hero)
+          }}
           onQuestAccepted={() => void fetchLeaderboard()}
         />
+      )}
+
+      {vsHero && (
+        <div className="fixed inset-0 z-40 overflow-y-auto">
+          <VsChallengeView
+            hero={vsHero}
+            loadingBattle={loadingBattle}
+            onCompare={(friend) => {
+              void startDuelFromStory(vsHero.username, friend)
+            }}
+            onBackHome={() => {
+              setVsHero(null)
+              window.history.replaceState(null, '', '/')
+            }}
+          />
+        </div>
       )}
 
       {battleStageOpen && battleResult && (
