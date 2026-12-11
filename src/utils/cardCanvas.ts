@@ -31,6 +31,38 @@ function roundRect(
   ctx.closePath()
 }
 
+function drawWrappedText(
+  ctx: CanvasRenderingContext2D,
+  text: string,
+  x: number,
+  y: number,
+  maxWidth: number,
+  lineHeight: number,
+  maxLines = 2
+) {
+  const words = text.split(/\s+/)
+  const lines: string[] = []
+  let current = ''
+
+  for (const word of words) {
+    const test = current ? `${current} ${word}` : word
+    if (ctx.measureText(test).width > maxWidth && current) {
+      lines.push(current)
+      current = word
+      if (lines.length >= maxLines) break
+    } else {
+      current = test
+    }
+  }
+  if (current && lines.length < maxLines) {
+    lines.push(current)
+  }
+
+  lines.forEach((line, i) => {
+    ctx.fillText(line, x, y + i * lineHeight)
+  })
+}
+
 function drawCardContent(
   ctx: CanvasRenderingContext2D,
   hero: Hero,
@@ -101,8 +133,16 @@ function drawCardContent(
     ctx.fillStyle = '#09090b'
     ctx.font = 'bold 16px monospace'
     ctx.fillText('CLASS', pad + halfW + 36, topY + 34)
-    ctx.font = '900 26px sans-serif'
-    ctx.fillText(hero.hero_class.slice(0, 18), pad + halfW + 36, topY + 96)
+    ctx.font = '900 24px sans-serif'
+    drawWrappedText(
+      ctx,
+      hero.hero_class,
+      pad + halfW + 36,
+      topY + 84,
+      halfW - 40,
+      30,
+      2
+    )
 
     // 3 stat tiles
     const midY = topY + 188
@@ -189,15 +229,15 @@ function drawCardContent(
       ctx.font = 'bold 14px monospace'
       ctx.fillText(b.label, bx + 18, by + 30)
       ctx.fillStyle = b.filled ? theme.accentText : '#ffffff'
-      ctx.font = 'bold 20px sans-serif'
-      ctx.fillText(b.val.slice(0, 18), bx + 18, by + 76)
+      ctx.font = 'bold 18px sans-serif'
+      drawWrappedText(ctx, b.val, bx + 18, by + 62, halfW - 36, 22, 2)
     })
   }
 
   // Footer
   ctx.fillStyle = muted
   ctx.font = 'bold 16px monospace'
-  ctx.fillText('commitquest.netlify.app', pad, h - pad + 10)
+  ctx.fillText('commit-quest.netlify.app', pad, h - pad + 10)
   ctx.fillStyle = fg
   ctx.fillText('POWERED BY NETLIFY', w - pad - 200, h - pad + 10)
 
@@ -237,23 +277,32 @@ export function renderHeroCardCanvas(
       1400
     )
   } else {
-    // Giant outlined 2026 background numerals
-    ctx.save()
-    ctx.strokeStyle = 'rgba(204, 255, 51, 0.14)'
-    ctx.lineWidth = 4
-    ctx.font = '900 420px sans-serif'
-    ctx.strokeText('2026', 60, dims.h / 2 + 140)
-    ctx.restore()
-
     const cardW = 680
     const cardH = 880
+    const cardX = (dims.w - cardW) / 2
+    const cardY = (dims.h - cardH) / 2
+    const fontSize = options.aspect === 'square' ? 180 : 280
+    const textY = dims.h / 2 + fontSize * 0.34
+
+    // Symmetrical outlined "20" and "26" anchored to card edges
+    ctx.save()
+    ctx.globalAlpha = 0.28
+    ctx.strokeStyle = options.theme.accent
+    ctx.lineWidth = 3
+    ctx.font = `900 ${fontSize}px sans-serif`
+    ctx.textAlign = 'right'
+    ctx.strokeText('20', cardX - 28, textY)
+    ctx.textAlign = 'left'
+    ctx.strokeText('26', cardX + cardW + 28, textY)
+    ctx.restore()
+
     drawCardContent(
       ctx,
       hero,
       options.style,
       options.theme,
-      (dims.w - cardW) / 2,
-      (dims.h - cardH) / 2,
+      cardX,
+      cardY,
       cardW,
       cardH
     )

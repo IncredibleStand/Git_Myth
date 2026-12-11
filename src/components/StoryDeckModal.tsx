@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react'
+import { useCallback, useEffect, useMemo, useState } from 'react'
 import {
   ChevronLeft,
   ChevronRight,
@@ -43,6 +43,15 @@ export function StoryDeckModal({
 
   const activeTheme = CARD_THEMES[themeIndex]
   const STYLES: CardStyle[] = ['BENTO', 'POSTER', 'HEADLINE']
+
+  const previewDataUrl = useMemo(() => {
+    if (drawer !== 'save') return ''
+    return renderHeroCardCanvas(hero, {
+      style: cardStyle,
+      theme: activeTheme,
+      aspect,
+    }).toDataURL('image/png')
+  }, [drawer, hero, cardStyle, activeTheme, aspect])
 
   useEffect(() => {
     soundtrack.start('lofi')
@@ -139,7 +148,7 @@ export function StoryDeckModal({
       </button>
 
       {/* Mobile-Aspect Story Card */}
-      <div className="max-w-[420px] w-full h-[84vh] rounded-[32px] overflow-hidden relative shadow-2xl select-none">
+      <div className="max-w-[440px] w-full h-[min(88vh,860px)] rounded-[40px] overflow-hidden relative shadow-2xl select-none">
         {/* Top Story Chrome */}
         <div className="absolute top-0 left-0 right-0 z-30 p-4">
           {/* 8 Segmented Progress Bars */}
@@ -174,7 +183,7 @@ export function StoryDeckModal({
           {/* Header Row */}
           <div className="flex items-center justify-between">
             <span className="font-mono text-[10px] font-bold uppercase tracking-wider px-2.5 py-1 rounded-full bg-black/75 text-white">
-              COMMITQUEST &apos;26
+              COMMITQUEST &apos;26 • {String(slide + 1).padStart(2, '0')}/08
             </span>
             <div className="flex items-center">
               <button
@@ -245,13 +254,13 @@ export function StoryDeckModal({
               @{hero.username} • 2026 EDITION
             </div>
             <div>
-              <div className="anim-stagger-2 text-[6.5rem] sm:text-[7.5rem] font-black leading-[0.88] tracking-tighter -ml-1">
+              <div className="anim-stagger-2 font-display text-[6.5rem] sm:text-[8rem] font-extrabold leading-[0.88] tracking-tighter -ml-1">
                 20
               </div>
-              <div className="anim-stagger-2 text-[6.5rem] sm:text-[7.5rem] font-black leading-[0.88] tracking-tighter text-right -mr-1 mb-6">
+              <div className="anim-stagger-2 font-display text-[6.5rem] sm:text-[8rem] font-extrabold leading-[0.88] tracking-tighter text-right -mr-1 mb-6">
                 26
               </div>
-              <h2 className="anim-stagger-3 text-2xl font-bold leading-tight">
+              <h2 className="anim-stagger-3 font-display text-2xl font-extrabold leading-tight">
                 Ready to rewind your 2026?
               </h2>
             </div>
@@ -275,7 +284,7 @@ export function StoryDeckModal({
                   className="w-24 h-24 rounded-2xl object-cover"
                 />
               </div>
-              <h2 className="anim-stagger-2 text-3xl font-black tracking-tight mb-3">
+              <h2 className="anim-stagger-2 font-display text-3xl font-extrabold tracking-tight mb-3">
                 Hey, @{hero.username}.
               </h2>
               <p className="anim-stagger-3 text-lg font-bold leading-snug">
@@ -299,10 +308,10 @@ export function StoryDeckModal({
               2026 SHIPPING OUTPUT
             </div>
             <div>
-              <div className="anim-stagger-2 text-[6.5rem] sm:text-[7.5rem] font-black text-[#ccff33] tracking-tighter leading-[0.88] mb-3">
+              <div className="anim-stagger-2 font-display text-[6.5rem] sm:text-[8rem] font-extrabold text-[#ccff33] tracking-tighter leading-[0.88] mb-3">
                 {hero.commits_2026}
               </div>
-              <div className="anim-stagger-3 text-2xl font-bold mb-6">
+              <div className="anim-stagger-3 font-display text-2xl font-extrabold mb-6">
                 commits shipped.
               </div>
               <div className="anim-stagger-4 inline-block px-3.5 py-1.5 rounded-full bg-[#09090b] text-[#ccff33] font-mono text-xs font-bold uppercase">
@@ -335,7 +344,7 @@ export function StoryDeckModal({
               YOUR 2026 RPG CLASS
             </div>
             <div>
-              <h2 className="anim-stagger-2 text-4xl font-black uppercase leading-tight mb-3 break-words">
+              <h2 className="anim-stagger-2 font-display text-4xl font-extrabold uppercase leading-tight mb-3 break-words">
                 {hero.hero_class}
               </h2>
               <p className="anim-stagger-3 text-lg font-bold italic">
@@ -358,7 +367,7 @@ export function StoryDeckModal({
               <div className="anim-stagger-1 font-mono text-xs font-bold uppercase tracking-widest mb-2">
                 COMBAT ATTRIBUTES
               </div>
-              <div className="anim-stagger-2 text-[5.5rem] sm:text-[6.5rem] font-black leading-[0.88] tracking-tighter">
+              <div className="anim-stagger-2 font-display text-[5.5rem] sm:text-[7rem] font-extrabold leading-[0.88] tracking-tighter">
                 LVL {hero.level}
               </div>
               <div className="anim-stagger-3 font-mono text-xs font-bold mt-2">
@@ -403,7 +412,7 @@ export function StoryDeckModal({
               2026 HERO&apos;S SAGA
             </div>
             <div
-              className="anim-stagger-2 text-4xl font-black uppercase leading-[0.95] select-none"
+              className="anim-stagger-2 font-display text-4xl font-extrabold uppercase leading-[0.95] select-none"
               style={{
                 WebkitTextStroke: '1.5px #09090b',
                 color: 'transparent',
@@ -530,7 +539,7 @@ export function StoryDeckModal({
                   </div>
 
                   <div className="flex items-center justify-between font-mono text-[9px] text-zinc-500">
-                    <span>commitquest.netlify.app</span>
+                    <span>commit-quest.netlify.app</span>
                     <span className="text-zinc-300 font-bold">
                       POWERED BY NETLIFY
                     </span>
@@ -588,7 +597,7 @@ export function StoryDeckModal({
                   </div>
 
                   <div className="flex items-center justify-between font-mono text-[9px] font-bold">
-                    <span>commitquest.netlify.app</span>
+                    <span>commit-quest.netlify.app</span>
                     <span>POWERED BY NETLIFY</span>
                   </div>
                 </div>
@@ -667,7 +676,7 @@ export function StoryDeckModal({
                   </div>
 
                   <div className="flex items-center justify-between font-mono text-[9px] text-zinc-500">
-                    <span>commitquest.netlify.app</span>
+                    <span>commit-quest.netlify.app</span>
                     <span className="text-zinc-300 font-bold">
                       POWERED BY NETLIFY
                     </span>
@@ -758,7 +767,7 @@ export function StoryDeckModal({
 
             {/* Top-Sliding Save Image Drawer */}
             {drawer === 'save' && (
-              <div className="absolute inset-x-0 top-0 z-40 bg-[#f5f4ef] text-[#09090b] rounded-b-3xl p-5 shadow-2xl animate-slideDown">
+              <div className="absolute inset-x-0 top-0 z-40 bg-[#f5f4ef] text-[#09090b] rounded-b-[36px] p-5 shadow-2xl animate-slideDown">
                 <div className="flex items-center justify-between mb-3">
                   <h3 className="text-xl font-black">Save image</h3>
                   <button
@@ -771,29 +780,13 @@ export function StoryDeckModal({
                 </div>
 
                 <div className="rounded-2xl bg-zinc-200 p-3 flex items-center justify-center mb-3">
-                  <div
-                    className="rounded-xl bg-[#09090b] text-white p-2.5 font-mono text-[9px] text-center"
-                    style={{
-                      width:
-                        aspect === 'story'
-                          ? '90px'
-                          : aspect === 'square'
-                            ? '120px'
-                            : '150px',
-                      height: '120px',
-                    }}
-                  >
-                    <div
-                      className="font-black text-xs mb-1"
-                      style={{ color: activeTheme.accent }}
-                    >
-                      {hero.commits_2026}
-                    </div>
-                    <div className="truncate">@{hero.username}</div>
-                    <div className="text-[8px] text-zinc-400 mt-1">
-                      {cardStyle}
-                    </div>
-                  </div>
+                  {previewDataUrl && (
+                    <img
+                      src={previewDataUrl}
+                      alt="Card preview"
+                      className="max-h-[240px] w-auto rounded-xl shadow-lg object-contain"
+                    />
+                  )}
                 </div>
 
                 <div className="grid grid-cols-3 mb-2">
@@ -841,7 +834,7 @@ export function StoryDeckModal({
                       aspect,
                     })
                     const link = document.createElement('a')
-                    link.download = `commitquest-2026-${hero.username}-${aspect}.png`
+                    link.download = `commit-quest-2026-${hero.username}-${aspect}.png`
                     link.href = canvas.toDataURL('image/png')
                     link.click()
                   }}
@@ -862,7 +855,7 @@ export function StoryDeckModal({
                       if (!blob) return
                       const file = new File(
                         [blob],
-                        `commitquest-${hero.username}.png`,
+                        `commit-quest-${hero.username}.png`,
                         { type: 'image/png' }
                       )
                       if (
@@ -875,7 +868,7 @@ export function StoryDeckModal({
                         })
                       } else {
                         const link = document.createElement('a')
-                        link.download = `commitquest-2026-${hero.username}-${aspect}.png`
+                        link.download = `commit-quest-2026-${hero.username}-${aspect}.png`
                         link.href = canvas.toDataURL('image/png')
                         link.click()
                       }
@@ -890,7 +883,7 @@ export function StoryDeckModal({
 
             {/* Top-Sliding Share Drawer */}
             {drawer === 'share' && (
-              <div className="absolute inset-x-0 top-0 z-40 bg-[#f5f4ef] text-[#09090b] rounded-b-3xl p-5 shadow-2xl animate-slideDown">
+              <div className="absolute inset-x-0 top-0 z-40 bg-[#f5f4ef] text-[#09090b] rounded-b-[36px] p-5 shadow-2xl animate-slideDown">
                 <div className="flex items-center justify-between mb-3">
                   <h3 className="text-xl font-black">Share</h3>
                   <button
@@ -912,25 +905,25 @@ export function StoryDeckModal({
                       url: `https://twitter.com/intent/tweet?text=${encodeURIComponent(
                         `My 2026 CommitQuest: ${hero.hero_class} (${hero.commits_2026} commits)!`
                       )}&url=${encodeURIComponent(
-                        `https://commitquest.netlify.app/hero/${hero.username}`
+                        `https://commit-quest.netlify.app/hero/${hero.username}`
                       )}`,
                     },
                     {
                       name: 'LinkedIn',
                       url: `https://www.linkedin.com/sharing/share-offsite/?url=${encodeURIComponent(
-                        `https://commitquest.netlify.app/hero/${hero.username}`
+                        `https://commit-quest.netlify.app/hero/${hero.username}`
                       )}`,
                     },
                     {
                       name: 'WhatsApp',
                       url: `https://wa.me/?text=${encodeURIComponent(
-                        `My 2026 CommitQuest: https://commitquest.netlify.app/hero/${hero.username}`
+                        `My 2026 CommitQuest: https://commit-quest.netlify.app/hero/${hero.username}`
                       )}`,
                     },
                     {
                       name: 'Reddit',
                       url: `https://www.reddit.com/submit?url=${encodeURIComponent(
-                        `https://commitquest.netlify.app/hero/${hero.username}`
+                        `https://commit-quest.netlify.app/hero/${hero.username}`
                       )}&title=${encodeURIComponent(
                         `My 2026 CommitQuest — ${hero.hero_class}`
                       )}`,
@@ -938,13 +931,13 @@ export function StoryDeckModal({
                     {
                       name: 'Threads',
                       url: `https://threads.net/intent/post?text=${encodeURIComponent(
-                        `My 2026 CommitQuest: https://commitquest.netlify.app/hero/${hero.username}`
+                        `My 2026 CommitQuest: https://commit-quest.netlify.app/hero/${hero.username}`
                       )}`,
                     },
                     {
                       name: 'Bluesky',
                       url: `https://bsky.app/intent/compose?text=${encodeURIComponent(
-                        `My 2026 CommitQuest: ${hero.hero_class} (${hero.commits_2026} commits) https://commitquest.netlify.app/hero/${hero.username}`
+                        `My 2026 CommitQuest: ${hero.hero_class} (${hero.commits_2026} commits) https://commit-quest.netlify.app/hero/${hero.username}`
                       )}`,
                     },
                   ].map((s, i) => (
@@ -975,13 +968,13 @@ export function StoryDeckModal({
                 </div>
                 <div className="flex items-center">
                   <div className="flex-1 px-2.5 py-2 rounded-2xl bg-zinc-200 font-mono text-[10px] truncate mr-2">
-                    {`[![My 2026 CommitQuest](https://commitquest.netlify.app/hero/${hero.username})](https://commitquest.netlify.app/hero/${hero.username})`}
+                    {`[![My 2026 CommitQuest](https://commit-quest.netlify.app/api/og?user=${hero.username})](https://commit-quest.netlify.app/hero/${hero.username})`}
                   </div>
                   <button
                     type="button"
                     onClick={async () => {
                       await navigator.clipboard.writeText(
-                        `[![My 2026 CommitQuest](https://commitquest.netlify.app/hero/${hero.username})](https://commitquest.netlify.app/hero/${hero.username})`
+                        `[![My 2026 CommitQuest](https://commit-quest.netlify.app/api/og?user=${hero.username})](https://commit-quest.netlify.app/hero/${hero.username})`
                       )
                       setCopiedReadme(true)
                       setTimeout(() => setCopiedReadme(false), 2000)

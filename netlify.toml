@@ -3,6 +3,26 @@
   publish = "dist"
 
 [[redirects]]
+  from = "/og/hero/:username.png"
+  to = "/api/og?user=:username"
+  status = 200
+
+[[redirects]]
+  from = "/og/battle/:challenger/:opponent.png"
+  to = "/api/og?challenger=:challenger&opponent=:opponent"
+  status = 200
+
+[[redirects]]
+  from = "/hero/*"
+  to = "/.netlify/functions/share-meta"
+  status = 200
+
+[[redirects]]
+  from = "/battle/*"
+  to = "/.netlify/functions/share-meta"
+  status = 200
+
+[[redirects]]
   from = "/*"
   to = "/index.html"
   status = 200

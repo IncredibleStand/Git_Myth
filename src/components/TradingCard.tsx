@@ -21,9 +21,9 @@ function StatBar({
         </span>
         <span>{clamped}/99</span>
       </div>
-      <div className="w-full h-3 bg-[#fafafa] border-2 border-[#09090b] overflow-hidden">
+      <div className="w-full h-3 bg-[#fafafa] border-2 border-[#09090b] rounded-full overflow-hidden">
         <div
-          className="h-full bg-[#09090b] transition-all duration-500"
+          className="h-full bg-[#09090b] rounded-full transition-all duration-500"
           style={{ width: `${clamped}%` }}
         />
       </div>
@@ -160,7 +160,7 @@ export function exportTradingCardPng(hero: Hero) {
   ctx.fillText(line, 72, y)
 
   const link = document.createElement('a')
-  link.download = `commitquest-2026-${hero.username}.png`
+  link.download = `commit-quest-2026-${hero.username}.png`
   link.href = canvas.toDataURL('image/png')
   link.click()
 }
@@ -197,7 +197,7 @@ export function TradingCard({ hero }: { hero: Hero }) {
         transform: `perspective(1000px) rotateX(${tilt.rx}deg) rotateY(${tilt.ry}deg)`,
         transition: tilt.active ? 'transform 0.08s ease-out' : 'transform 0.35s ease-out',
       }}
-      className="relative border-2 border-[#09090b] bg-white p-5 brutal-shadow overflow-hidden"
+      className="relative border-2 border-[#09090b] bg-white p-5 brutal-shadow rounded-3xl overflow-hidden"
     >
       {/* Subtle diagonal holographic sheen on hover */}
       <div
@@ -210,10 +210,10 @@ export function TradingCard({ hero }: { hero: Hero }) {
 
       <div className="relative z-10">
         <div className="flex items-start justify-between mb-4">
-          <span className="inline-block px-2 py-0.5 bg-[#09090b] text-white font-mono text-[10px] font-bold uppercase">
+          <span className="inline-block px-2.5 py-1 bg-[#09090b] text-white font-mono text-[10px] font-bold uppercase rounded-full">
             2026 Trading Card
           </span>
-          <span className="font-mono text-[11px] font-bold border border-[#09090b] px-2 py-0.5 bg-[#fafafa]">
+          <span className="font-mono text-[11px] font-bold border border-[#09090b] px-2.5 py-1 bg-[#fafafa] rounded-full">
             LVL {hero.level}
           </span>
         </div>
@@ -222,10 +222,10 @@ export function TradingCard({ hero }: { hero: Hero }) {
           <img
             src={hero.avatar_url}
             alt={hero.username}
-            className="w-20 h-20 border-2 border-[#09090b] mr-4 object-cover bg-[#fafafa] shrink-0"
+            className="w-20 h-20 border-2 border-[#09090b] mr-4 object-cover bg-[#fafafa] shrink-0 rounded-2xl"
           />
           <div className="min-w-0">
-            <span className="inline-block px-2 py-0.5 bg-[#09090b] text-white font-mono text-xs font-bold uppercase mb-1">
+            <span className="inline-block px-2.5 py-1 bg-[#09090b] text-white font-mono text-xs font-bold uppercase mb-1 rounded-full">
               {hero.hero_class}
             </span>
             <h3 className="text-xl sm:text-2xl font-bold leading-tight truncate">
@@ -241,14 +241,14 @@ export function TradingCard({ hero }: { hero: Hero }) {
         </div>
 
         {/* Level & XP */}
-        <div className="p-3 border-2 border-[#09090b] bg-[#fafafa] mb-5">
+        <div className="p-3 border-2 border-[#09090b] bg-[#fafafa] mb-5 rounded-2xl">
           <div className="flex items-center justify-between font-mono text-xs font-bold mb-1">
             <span>LEVEL {hero.level}</span>
             <span>{hero.xp.toLocaleString()} XP</span>
           </div>
-          <div className="w-full h-2.5 bg-white border border-[#09090b] overflow-hidden">
+          <div className="w-full h-2.5 bg-white border border-[#09090b] rounded-full overflow-hidden">
             <div
-              className="h-full bg-[#09090b]"
+              className="h-full bg-[#09090b] rounded-full"
               style={{ width: `${Math.min(100, (hero.xp % 1000) / 10)}%` }}
             />
           </div>
@@ -279,7 +279,7 @@ export function TradingCard({ hero }: { hero: Hero }) {
         </div>
 
         {/* Signature Weapon */}
-        <div className="p-3 border-2 border-[#09090b] bg-white mb-4">
+        <div className="p-3 border-2 border-[#09090b] bg-white mb-4 rounded-2xl">
           <div className="font-mono text-[11px] font-bold uppercase text-zinc-500">
             Signature Weapon
           </div>
@@ -289,7 +289,7 @@ export function TradingCard({ hero }: { hero: Hero }) {
         <button
           type="button"
           onClick={() => exportTradingCardPng(hero)}
-          className="w-full py-2 border-2 border-[#09090b] bg-[#fafafa] hover:bg-[#09090b] hover:text-white font-mono text-xs font-bold uppercase flex items-center justify-center transition-colors cursor-pointer"
+          className="w-full py-2.5 border-2 border-[#09090b] bg-[#fafafa] hover:bg-[#09090b] hover:text-white font-mono text-xs font-bold uppercase flex items-center justify-center transition-colors cursor-pointer rounded-full"
         >
           <Download className="w-3.5 h-3.5 mr-1.5" />
           Download Card PNG

@@ -18,6 +18,7 @@ export interface Hero {
   roast: string
   quest_2027: string
   models_used: string[]
+  quest_accepted?: boolean
   updated_at?: string
 }
 

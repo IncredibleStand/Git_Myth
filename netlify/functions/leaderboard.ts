@@ -16,7 +16,8 @@ export default async function handler(req: Request): Promise<Response> {
     const [developers, recentBattles, statsRows] = await Promise.all([
       db.sql`
         SELECT username, avatar_url, name, hero_class, hero_title, level, xp,
-               attack, defense, speed, top_language, commits_2026
+               attack, defense, speed, top_language, commits_2026,
+               COALESCE(quest_accepted, FALSE) AS quest_accepted
         FROM developers
         ORDER BY xp DESC
         LIMIT 15
