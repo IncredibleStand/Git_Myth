@@ -234,6 +234,15 @@
 /* Music equalizer                                                   */
 /* ---------------------------------------------------------------- */
 
+@keyframes progressFill {
+  from {
+    width: 0%;
+  }
+  to {
+    width: 100%;
+  }
+}
+
 .eq-bar-1 {
   animation: eqBar 0.7s ease-in-out infinite;
 }
