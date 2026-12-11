@@ -1,0 +1,55 @@
+export interface Hero {
+  username: string
+  avatar_url: string
+  name: string | null
+  public_repos: number
+  followers: number
+  commits_2026: number
+  top_language: string
+  hero_class: string
+  hero_title: string
+  level: number
+  xp: number
+  attack: number
+  defense: number
+  speed: number
+  signature_weapon: string
+  saga: string
+  roast: string
+  quest_2027: string
+  models_used: string[]
+  updated_at?: string
+}
+
+export interface BattleRecord {
+  id: number
+  challenger: string
+  opponent: string
+  winner: string
+  commentary: string
+  created_at: string
+  challenger_avatar?: string
+  opponent_avatar?: string
+}
+
+export interface LeaderboardResponse {
+  developers: Hero[]
+  recent_battles: BattleRecord[]
+  stats: {
+    total_heroes: number
+    total_battles: number
+  }
+}
+
+export interface BattleResponse {
+  battle: BattleRecord
+  challenger: Hero
+  opponent: Hero
+  outcome: {
+    winner: string
+    rounds: number
+    challenger_hp_left: number
+    opponent_hp_left: number
+  }
+  commentary: string
+}

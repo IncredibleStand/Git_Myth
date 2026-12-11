@@ -1,0 +1,9 @@
+allowBuilds:
+  build: true
+  esbuild: true
+  netlify-cli: true
+  protobufjs: true
+  unix-dgram: true
+permissions:
+  build:
+    skills: true
