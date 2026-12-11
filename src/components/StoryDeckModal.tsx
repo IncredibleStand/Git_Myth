@@ -284,7 +284,7 @@ export function StoryDeckModal({
                   className="w-24 h-24 rounded-2xl object-cover"
                 />
               </div>
-              <h2 className="anim-stagger-2 font-display text-3xl font-extrabold tracking-tight mb-3">
+              <h2 className="anim-stagger-2 font-display text-[clamp(1.35rem,6vw,2.2rem)] font-extrabold tracking-tight leading-tight mb-3 break-words">
                 Hey, @{hero.username}.
               </h2>
               <p className="anim-stagger-3 text-lg font-bold leading-snug">
@@ -344,7 +344,7 @@ export function StoryDeckModal({
               YOUR 2026 RPG CLASS
             </div>
             <div>
-              <h2 className="anim-stagger-2 font-display text-4xl font-extrabold uppercase leading-tight mb-3 break-words">
+              <h2 className="anim-stagger-2 font-display text-[clamp(1.7rem,7.2vw,2.85rem)] font-extrabold uppercase leading-[1.05] mb-3 break-normal">
                 {hero.hero_class}
               </h2>
               <p className="anim-stagger-3 text-lg font-bold italic">
@@ -446,8 +446,29 @@ export function StoryDeckModal({
             <div className="anim-stagger-2 p-5 rounded-2xl bg-[#09090b] text-white">
               <p className="text-base font-bold leading-relaxed">{hero.roast}</p>
             </div>
-            <div className="anim-stagger-3 p-4 rounded-2xl bg-white text-[#09090b] font-mono text-xs font-bold">
-              2027 QUEST PROPHECY: {hero.quest_2027}
+            <div className="anim-stagger-3 space-y-2.5">
+              <div className="p-4 rounded-2xl bg-white text-[#09090b] font-mono text-xs font-bold">
+                2027 QUEST PROPHECY: {hero.quest_2027}
+              </div>
+              <button
+                type="button"
+                onClick={(e) => {
+                  e.stopPropagation()
+                  void acceptQuest()
+                }}
+                disabled={questAccepted || acceptingQuest}
+                className={`relative z-30 w-full py-2.5 rounded-full font-mono text-xs font-bold uppercase cursor-pointer ${
+                  questAccepted
+                    ? 'bg-[#ccff33] text-[#09090b]'
+                    : 'bg-[#09090b] text-white hover:bg-zinc-900'
+                }`}
+              >
+                {questAccepted
+                  ? '2027 Quest Accepted ✓'
+                  : acceptingQuest
+                    ? 'Pledging...'
+                    : 'Accept 2027 Quest ⚔️'}
+              </button>
             </div>
           </div>
         )}
@@ -458,8 +479,37 @@ export function StoryDeckModal({
             key={`${hero.username}-7`}
             className="w-full h-full bg-[#09090b] text-white p-5 pt-16 flex flex-col justify-between overflow-y-auto relative z-30"
           >
+            <div className="flex items-center justify-between mb-2">
+              <button
+                type="button"
+                onClick={prevSlide}
+                className="font-mono text-[10px] font-bold uppercase text-zinc-400 hover:text-white cursor-pointer"
+              >
+                ← BACK
+              </button>
+              <span className="font-mono text-[10px] text-zinc-500">
+                SWIPE FOR STYLES
+              </span>
+            </div>
+
             {/* Card Style Preview */}
-            <div className="anim-stagger-1">
+            <div
+              className="anim-stagger-1"
+              onTouchStart={(e) => setTouchStartX(e.touches[0].clientX)}
+              onTouchEnd={(e) => {
+                if (touchStartX === null) return
+                const dx = e.changedTouches[0].clientX - touchStartX
+                if (Math.abs(dx) > 40) {
+                  const idx = STYLES.indexOf(cardStyle)
+                  const nextIdx =
+                    dx < 0
+                      ? (idx + 1) % STYLES.length
+                      : (idx - 1 + STYLES.length) % STYLES.length
+                  setCardStyle(STYLES[nextIdx])
+                }
+                setTouchStartX(null)
+              }}
+            >
               {cardStyle === 'BENTO' && (
                 <div className="border border-zinc-800 bg-[#141418] rounded-3xl p-4">
                   <div className="flex items-center mb-3">

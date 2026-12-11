@@ -2,6 +2,10 @@
   command = "pnpm build"
   publish = "dist"
 
+[functions]
+  external_node_modules = ["@resvg/resvg-js"]
+  node_bundler = "esbuild"
+
 [[redirects]]
   from = "/og/hero/:username.png"
   to = "/api/og?user=:username"
@@ -16,11 +20,13 @@
   from = "/hero/*"
   to = "/.netlify/functions/share-meta"
   status = 200
+  force = true
 
 [[redirects]]
   from = "/battle/*"
   to = "/.netlify/functions/share-meta"
   status = 200
+  force = true
 
 [[redirects]]
   from = "/*"

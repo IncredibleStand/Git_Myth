@@ -927,8 +927,13 @@ export function App() {
                               className="mr-3 h-8 w-8 shrink-0 rounded-full border border-white/15 object-cover"
                             />
                             <div className="min-w-0">
-                              <div className="truncate font-display text-sm font-bold leading-none">
-                                @{dev.username}
+                              <div className="truncate font-display text-sm font-bold leading-none flex items-center">
+                                <span>@{dev.username}</span>
+                                {dev.quest_accepted && (
+                                  <span className="ml-2 px-1.5 py-0.5 rounded-full bg-[#ccff33] text-[#09090b] font-mono text-[9px] font-bold uppercase shrink-0">
+                                    ON QUEST
+                                  </span>
+                                )}
                               </div>
                               <div className="mt-1 truncate font-mono text-[9px] text-white/40">
                                 {dev.hero_class} • {dev.top_language}
@@ -988,6 +993,7 @@ export function App() {
           hero={hero}
           onClose={() => setStoryOpen(false)}
           onBattleHero={startDuelFromStory}
+          onQuestAccepted={() => void fetchLeaderboard()}
         />
       )}
 
