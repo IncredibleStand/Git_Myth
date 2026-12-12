@@ -18,6 +18,49 @@ export const CARD_THEMES: CardTheme[] = [
   { id: 'gold', name: 'Obsidian Gold', accent: '#facc15', accentText: '#09090b' },
 ]
 
+const OCTOCAT_PATH =
+  'M12 .297c-6.63 0-12 5.373-12 12 0 5.303 3.438 9.8 8.205 11.385.6.113.82-.258.82-.577 0-.285-.01-1.04-.015-2.04-3.338.724-4.042-1.61-4.042-1.61-.546-1.387-1.333-1.756-1.333-1.756-1.09-.745.083-.729.083-.729 1.205.084 1.84 1.236 1.84 1.236 1.07 1.835 2.809 1.305 3.495.998.108-.776.418-1.305.762-1.605-2.665-.3-5.466-1.332-5.466-5.93 0-1.31.465-2.38 1.235-3.22-.135-.303-.54-1.523.105-3.176 0 0 1.005-.322 3.3 1.23.96-.267 1.98-.399 3-.405 1.02.006 2.04.138 3 .405 2.28-1.552 3.285-1.23 3.285-1.23.645 1.653.24 2.873.12 3.176.765.84 1.23 1.91 1.23 3.22 0 4.61-2.805 5.625-5.475 5.92.42.36.81 1.096.81 2.22 0 1.606-.015 2.896-.015 3.286 0 .315.21.69.825.57C20.565 22.092 24 17.592 24 12.297c0-6.627-5.373-12-12-12'
+
+let cachedOctocatPath: Path2D | null = null
+
+function getOctocatPath(): Path2D {
+  if (!cachedOctocatPath) cachedOctocatPath = new Path2D(OCTOCAT_PATH)
+  return cachedOctocatPath
+}
+
+function drawMythBadge(
+  ctx: CanvasRenderingContext2D,
+  x: number,
+  y: number,
+  size: number
+) {
+  ctx.save()
+  ctx.translate(x + size / 2, y + size / 2)
+  ctx.rotate((6 * Math.PI) / 180)
+  const radius = size * 0.22
+  const offset = size * 0.08
+
+  ctx.fillStyle = '#070709'
+  roundRect(ctx, -size / 2 + offset, -size / 2 + offset, size, size, radius)
+  ctx.fill()
+
+  ctx.fillStyle = '#00FF00'
+  roundRect(ctx, -size / 2, -size / 2, size, size, radius)
+  ctx.fill()
+
+  ctx.strokeStyle = '#070709'
+  ctx.lineWidth = Math.max(1.5, size * 0.07)
+  roundRect(ctx, -size / 2, -size / 2, size, size, radius)
+  ctx.stroke()
+
+  const scale = (size * 0.62) / 24
+  ctx.translate(-12 * scale, -12 * scale)
+  ctx.scale(scale, scale)
+  ctx.fillStyle = '#070709'
+  ctx.fill(getOctocatPath())
+  ctx.restore()
+}
+
 function roundRect(
   ctx: CanvasRenderingContext2D,
   x: number,
@@ -592,9 +635,10 @@ function drawCardContent(
   }
 
   // Footer
+  drawMythBadge(ctx, pad, h - pad - 8, 20)
   ctx.fillStyle = muted
-  ctx.font = 'bold 16px monospace'
-  ctx.fillText('commit-quest.netlify.app', pad, h - pad + 10)
+  ctx.font = 'bold 14px monospace'
+  ctx.fillText("GITMYTH '26 • GITMYTH.NETLIFY.APP", pad + 28, h - pad + 10)
   ctx.fillStyle = fg
   ctx.fillText('POWERED BY NETLIFY', w - pad - 200, h - pad + 10)
 

@@ -40,8 +40,10 @@ export function VsChallengeView({
   const [copied, setCopied] = useState(false)
 
   const copyChallengeLink = async () => {
-    const url = `https://commit-quest.netlify.app/vs/${hero.username}`
-    await navigator.clipboard.writeText(url)
+    const url = `https://gitmyth.netlify.app/vs/${hero.username}`
+    await navigator.clipboard.writeText(
+      `Think you out-shipped me in 2026? Challenge me on GitMyth: ${url}`
+    )
     setCopied(true)
     setTimeout(() => setCopied(false), 2000)
   }

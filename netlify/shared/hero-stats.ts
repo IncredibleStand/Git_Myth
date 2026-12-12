@@ -66,7 +66,7 @@ export function deriveHeroStats(input: {
   followers?: number
   eventDates?: string[]
 }): DerivedHeroStats {
-  const seed = seedFrom(input.username || 'commitquest')
+  const seed = seedFrom(input.username || 'gitmyth')
   const commits = Math.max(0, Math.round(input.commits2026 || 0))
   const stars = Math.max(
     0,

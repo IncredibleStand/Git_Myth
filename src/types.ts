@@ -59,6 +59,8 @@ export interface BattleRecord {
 
 export interface LeaderboardResponse {
   developers: Hero[]
+  legends?: Hero[]
+  totalCount?: number
   recent_battles: BattleRecord[]
   stats: {
     total_heroes: number

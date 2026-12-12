@@ -58,7 +58,7 @@ export function exportTradingCardPng(hero: Hero) {
   ctx.fillRect(52, 52, 250, 34)
   ctx.fillStyle = '#ffffff'
   ctx.font = 'bold 16px monospace'
-  ctx.fillText('COMMITQUEST 2026', 68, 75)
+  ctx.fillText('GITMYTH 2026', 68, 75)
 
   // Level badge
   ctx.strokeStyle = '#09090b'
@@ -160,7 +160,7 @@ export function exportTradingCardPng(hero: Hero) {
   ctx.fillText(line, 72, y)
 
   const link = document.createElement('a')
-  link.download = `commit-quest-2026-${hero.username}.png`
+  link.download = `gitmyth-2026-${hero.username}.png`
   link.href = canvas.toDataURL('image/png')
   link.click()
 }

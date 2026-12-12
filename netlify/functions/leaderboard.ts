@@ -145,11 +145,11 @@ export default async function handler(req: Request): Promise<Response> {
       db.sql`
         SELECT username, avatar_url, name, hero_class, hero_title, level, xp,
                attack, defense, speed, top_language, commits_2026,
-               public_repos, followers, contribution_json,
+               public_repos, followers, contribution_json, updated_at,
                COALESCE(quest_accepted, FALSE) AS quest_accepted
         FROM developers
-        ORDER BY xp DESC
-        LIMIT 50
+        ORDER BY updated_at DESC NULLS LAST, xp DESC
+        LIMIT 100
       `,
       db.sql`
         SELECT
@@ -170,7 +170,8 @@ export default async function handler(req: Request): Promise<Response> {
       db.sql`
         SELECT
           (SELECT COUNT(*)::int FROM developers) AS total_heroes,
-          (SELECT COUNT(*)::int FROM battles) AS total_battles
+          (SELECT COUNT(*)::int FROM battles) AS total_battles,
+          (SELECT COUNT(*)::int FROM developers) AS total_count
       `,
     ])
 
@@ -195,12 +196,25 @@ export default async function handler(req: Request): Promise<Response> {
       return { ...rest, ...extra, contribution_weeks }
     })
 
-    return Response.json({
-      developers: enrichedDevelopers,
-      recent_battles: recentBattles,
-      battles: recentBattles,
-      stats: statsRows[0] || { total_heroes: 0, total_battles: 0 },
-    })
+    return Response.json(
+      {
+        developers: enrichedDevelopers,
+        legends: enrichedDevelopers,
+        totalCount: Number(
+          (statsRows[0] as { total_count?: number } | undefined)?.total_count ??
+            enrichedDevelopers.length
+        ),
+        recent_battles: recentBattles,
+        battles: recentBattles,
+        stats: statsRows[0] || { total_heroes: 0, total_battles: 0 },
+      },
+      {
+        headers: {
+          'Cache-Control':
+            'public, max-age=5, s-maxage=10, stale-while-revalidate=30',
+        },
+      }
+    )
   } catch (err) {
     console.error('[DB ERROR]', err)
     const message =

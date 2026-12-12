@@ -1,4 +1,3 @@
-import Anthropic from '@anthropic-ai/sdk'
 import { GoogleGenAI, Type } from '@google/genai'
 import { ensureSchema, getDb } from '../shared/db'
 import type { Config } from '@netlify/functions'
@@ -11,6 +10,7 @@ export const config: Config = {
 interface UnwrapRequest {
   username?: string
   refresh?: boolean
+  forceRefresh?: boolean
 }
 
 interface GitHubUser {
@@ -36,19 +36,10 @@ interface GitHubEvent {
   }
 }
 
-interface GeminiHeroStats {
-  hero_class: string
-  hero_title: string
-  signature_weapon: string
-  attack: number
-  defense: number
-  speed: number
-}
-
-interface ClaudeNarrative {
-  saga: string
+interface AiNarrative {
+  epithet: string
   roast: string
-  quest_2027: string
+  prophecy_2027: string
 }
 
 function clampStat(val: number): number {
@@ -56,51 +47,55 @@ function clampStat(val: number): number {
   return Math.max(45, Math.min(99, n))
 }
 
-function isLocalDev(): boolean {
-  return process.env.NETLIFY_DEV === 'true' || process.env.CONTEXT === 'dev'
+function heroClassFor(topLanguage: string): string {
+  const map: Record<string, string> = {
+    TypeScript: 'Deploy Paladin',
+    JavaScript: 'React Arcanist',
+    Python: 'Chronomancer',
+    C: 'Kernel Warden',
+    'C++': 'Obsidian Sentinel',
+    Rust: 'Obsidian Sentinel',
+    Go: 'Cloud Ranger',
+    Ruby: 'Crimson Duelist',
+    Swift: 'Techno Ranger',
+    Kotlin: 'Techno Ranger',
+    Shell: 'Mecha Pilot',
+    HTML: 'Interface Bard',
+    CSS: 'Interface Bard',
+  }
+  return map[topLanguage] ?? `${topLanguage} Vanguard`
 }
 
-function isGatewayFreeTierError(err: unknown): boolean {
-  const msg = err instanceof Error ? err.message : String(err)
-  return (
-    msg.includes('Direct AI Gateway access') ||
-    msg.includes('free tier') ||
-    msg.includes('403')
-  )
+function deriveHeroFlavor(
+  topLanguage: string,
+  commits: number,
+  publicRepos: number,
+  followers: number,
+  level: number
+) {
+  const seed = (topLanguage.length * 17 + commits + level) % 1000
+  const weaponTypes = ['Blade', 'Staff', 'Hammer', 'Daggers', 'Cannon']
+  return {
+    hero_class: heroClassFor(topLanguage),
+    signature_weapon: `${topLanguage} ${weaponTypes[seed % weaponTypes.length]} of Mainline`,
+    attack: clampStat(58 + (commits % 32) + (level % 9)),
+    defense: clampStat(54 + (publicRepos % 30) + (followers % 13)),
+    speed: clampStat(60 + (commits % 24) + (seed % 15)),
+  }
 }
 
-function buildLocalFallbackHero(
+function localNarrative(
   username: string,
   topLanguage: string,
-  commits2026: number,
-  publicRepos: number,
-  level: number
-): {
-  stats: GeminiHeroStats
-  narrative: ClaudeNarrative
-  modelsUsed: Record<string, string>
-} {
-  const seed = username
-    .split('')
-    .reduce((acc, ch) => acc + ch.charCodeAt(0), 0)
+  commits: number,
+  streak: number,
+  bestMonth: string,
+  publicRepos: number
+): AiNarrative {
   return {
-    stats: {
-      hero_class: `${topLanguage} Vanguard`,
-      hero_title: `Keeper of ${publicRepos} Repositories`,
-      signature_weapon: `${topLanguage} Blade of Mainline`,
-      attack: clampStat(55 + ((seed + commits2026) % 40)),
-      defense: clampStat(55 + ((seed * 3 + publicRepos) % 40)),
-      speed: clampStat(55 + ((seed * 7 + level) % 40)),
-    },
-    narrative: {
-      saga: `Across 2026, @${username} forged ${commits2026} commits in ${topLanguage} across ${publicRepos} public repositories. Every pull request landed with surgical precision.`,
-      roast: `Allegedly pushed to main on a Friday and called it "continuous delivery." Still, the build somehow stayed green.`,
-      quest_2027: `In 2027, @${username} will conquer production latency and ship zero-bug releases.`,
-    },
-    modelsUsed: {
-      stats_engine: 'local-dev-fallback (AI Gateway active in prod)',
-      lore_engine: 'local-dev-fallback (AI Gateway active in prod)',
-    },
+    epithet: `${topLanguage} ${streak >= 21 ? 'Streakkeeper' : 'Wayfarer'} of ${bestMonth}`,
+    roast: `@${username} shipped ${commits.toLocaleString()} commits across ${publicRepos} repos, then called a ${streak}-day run "just a warm-up." The ${bestMonth} surge was real; the sleep schedule was not.`,
+    prophecy_2027: `In 2027, @${username} will turn ${topLanguage} into a household spell and finally close the tab labeled "quick fix."`,
   }
 }
 
@@ -309,7 +304,7 @@ async function fetchContributionGraphQL(
       headers: {
         Authorization: `bearer ${token}`,
         'Content-Type': 'application/json',
-        'User-Agent': 'CommitQuest-2026',
+        'User-Agent': 'GitMyth-2026',
       },
       body: JSON.stringify({
         query: `query($login:String!){ user(login:$login){ contributionsCollection(from:"2026-01-01T00:00:00Z", to:"2026-12-31T23:59:59Z"){ contributionCalendar{ weeks{ contributionDays{ date contributionCount } } } } } }`,
@@ -359,7 +354,7 @@ async function fetchContributionHtml(
       `https://github.com/users/${encodeURIComponent(username)}/contributions?from=2026-01-01&to=2026-12-31`,
       {
         headers: {
-          'User-Agent': 'CommitQuest-2026',
+          'User-Agent': 'GitMyth-2026',
           Accept: 'text/html',
         },
         signal: controller.signal,
@@ -393,7 +388,7 @@ async function fetchGitHubJson<T>(url: string): Promise<{ data?: T; status: numb
   const res = await fetch(url, {
     headers: {
       Accept: 'application/vnd.github.v3+json',
-      'User-Agent': 'CommitQuest-2026-Netlify-Unwrapped',
+      'User-Agent': 'GitMyth-2026',
     },
   })
 
@@ -425,7 +420,7 @@ export default async function handler(req: Request): Promise<Response> {
   try {
     const body = (await req.json()) as UnwrapRequest
     const rawUsername = (body.username || '').trim().replace(/^@/, '').toLowerCase()
-    const refresh = Boolean(body.refresh)
+    const refresh = Boolean(body.refresh || body.forceRefresh)
 
     if (!rawUsername) {
       return Response.json({ error: 'GitHub username is required.' }, { status: 400 })
@@ -444,7 +439,7 @@ export default async function handler(req: Request): Promise<Response> {
 
     if (!refresh) {
       const existing = await db.sql`
-        SELECT * FROM developers WHERE LOWER(username) = ${rawUsername} LIMIT 1
+        SELECT * FROM developers WHERE username = ${rawUsername} LIMIT 1
       `
       if (existing.length > 0) {
         const row = existing[0] as Record<string, unknown>
@@ -512,106 +507,75 @@ export default async function handler(req: Request): Promise<Response> {
       )
 
     const ai = new GoogleGenAI({})
-    const anthropic = new Anthropic()
+    const fallbackNarrative = localNarrative(
+      ghUser.login.toLowerCase(),
+      metrics.top_language,
+      metrics.commits_2026,
+      heroStats.longest_streak,
+      heroStats.best_month,
+      ghUser.public_repos
+    )
+    const flavor = deriveHeroFlavor(
+      metrics.top_language,
+      metrics.commits_2026,
+      ghUser.public_repos,
+      ghUser.followers,
+      metrics.level
+    )
 
-    const promptContext = `Developer: @${ghUser.login} (${ghUser.name || ghUser.login})
-Top Language: ${metrics.top_language}
-Public Repos: ${ghUser.public_repos}
+    const prompt = `You are the GitMyth 2026 RPG narrator. Using ONLY these real GitHub stats, return compact JSON with keys "epithet" (2-5 word epic title), "roast" (1-2 playful sentences), and "prophecy_2027" (1 bold sentence).
+Developer: @${ghUser.login}
+Top language: ${metrics.top_language}
+2026 commits: ${metrics.commits_2026}
+Longest streak: ${heroStats.longest_streak} days
+Best month: ${heroStats.best_month}
+Public repos: ${ghUser.public_repos}
 Followers: ${ghUser.followers}
-2026 Commits: ${metrics.commits_2026}
-Level: ${metrics.level}
-XP: ${metrics.xp}`
+Level: ${metrics.level}`
 
-    let stats: GeminiHeroStats
-    let narrative: ClaudeNarrative
-    let modelsUsed: Record<string, string> | string[] = [
-      'gemini-3.8-flash',
-      'claude-sonnet-5-5',
-    ]
-    let responseSource = 'netlify-ai-gateway-live'
+    let narrative: AiNarrative = fallbackNarrative
+    let modelsUsed: string[] = ['local-stats']
+    let responseSource = 'local-stats-fallback'
+    const controller = new AbortController()
+    const timeout = setTimeout(() => controller.abort(), 4500)
 
     try {
-      const [geminiRes, claudeRes] = await Promise.all([
-        ai.models.generateContent({
-          model: 'gemini-3.8-flash',
-          contents: `Generate an RPG character sheet for this 2026 developer:\n${promptContext}`,
-          config: {
-            responseMimeType: 'application/json',
-            responseSchema: {
-              type: Type.OBJECT,
-              properties: {
-                hero_class: {
-                  type: Type.STRING,
-                  description: 'Creative 2-3 word RPG class',
-                },
-                hero_title: {
-                  type: Type.STRING,
-                  description: 'Epic 3-5 word epithet',
-                },
-                signature_weapon: {
-                  type: Type.STRING,
-                  description: 'Tech-themed RPG weapon',
-                },
-                attack: {
-                  type: Type.INTEGER,
-                  description: 'Stat between 45 and 99',
-                },
-                defense: {
-                  type: Type.INTEGER,
-                  description: 'Stat between 45 and 99',
-                },
-                speed: {
-                  type: Type.INTEGER,
-                  description: 'Stat between 45 and 99',
-                },
-              },
-              required: [
-                'hero_class',
-                'hero_title',
-                'signature_weapon',
-                'attack',
-                'defense',
-                'speed',
-              ],
+      const aiRes = await ai.models.generateContent({
+        model: 'gemini-2.5-flash',
+        contents: prompt,
+        config: {
+          maxOutputTokens: 220,
+          abortSignal: controller.signal,
+          responseMimeType: 'application/json',
+          responseSchema: {
+            type: Type.OBJECT,
+            properties: {
+              epithet: { type: Type.STRING },
+              roast: { type: Type.STRING },
+              prophecy_2027: { type: Type.STRING },
             },
+            required: ['epithet', 'roast', 'prophecy_2027'],
           },
-        }),
-        anthropic.messages.create({
-          model: 'claude-sonnet-5-5',
-          max_tokens: 450,
-          messages: [
-            {
-              role: 'user',
-              content: `You are an RPG narrator for CommitQuest 2026 Unwrapped. Return ONLY valid JSON with keys "saga" (2 epic sentences about their 2026 coding year), "roast" (2 witty, playful sentences roasting their commit habits), and "quest_2027" (1 bold prophecy for 2027). Do not include markdown fences.\n\n${promptContext}`,
-            },
-          ],
-        }),
-      ])
-
-      const geminiText = geminiRes.text || '{}'
-      stats = JSON.parse(geminiText) as GeminiHeroStats
-
-      const claudeBlock = claudeRes.content.find((b) => b.type === 'text')
-      const claudeRaw =
-        claudeBlock && 'text' in claudeBlock ? claudeBlock.text : '{}'
-      const cleanedClaude = claudeRaw.replace(/```json|```/g, '').trim()
-      narrative = JSON.parse(cleanedClaude) as ClaudeNarrative
-    } catch (aiErr) {
-      if (!isLocalDev() && !isGatewayFreeTierError(aiErr)) {
-        throw aiErr
+        },
+      })
+      const parsed = JSON.parse(aiRes.text || '{}') as Partial<AiNarrative>
+      narrative = {
+        epithet: parsed.epithet?.trim() || fallbackNarrative.epithet,
+        roast: parsed.roast?.trim() || fallbackNarrative.roast,
+        prophecy_2027:
+          parsed.prophecy_2027?.trim() || fallbackNarrative.prophecy_2027,
       }
-      const fallback = buildLocalFallbackHero(
-        ghUser.login.toLowerCase(),
-        metrics.top_language,
-        metrics.commits_2026,
-        ghUser.public_repos,
-        metrics.level
-      )
-      stats = fallback.stats
-      narrative = fallback.narrative
-      modelsUsed = fallback.modelsUsed
-      responseSource = 'local-dev-fallback'
+      modelsUsed = ['gemini-2.5-flash']
+      responseSource = 'netlify-ai-gateway-live'
+    } catch {
+      narrative = fallbackNarrative
+      modelsUsed = ['local-stats']
+      responseSource = 'local-stats-fallback'
+    } finally {
+      clearTimeout(timeout)
     }
+
+    const saga = `Across 2026, @${ghUser.login.toLowerCase()} forged ${metrics.commits_2026.toLocaleString()} commits in ${metrics.top_language} across ${ghUser.public_repos} public repositories. A ${heroStats.longest_streak}-day streak and a ${heroStats.best_month} surge turned the year into a legend.`
 
     const canonicalUsername = ghUser.login.toLowerCase()
 
@@ -632,17 +596,17 @@ XP: ${metrics.xp}`
         ${ghUser.followers},
         ${metrics.commits_2026},
         ${metrics.top_language},
-        ${stats.hero_class || 'Code Ronin'},
-        ${stats.hero_title || 'Architect of the Nightly Build'},
+        ${flavor.hero_class},
+        ${narrative.epithet},
         ${metrics.level},
         ${metrics.xp},
-        ${clampStat(stats.attack)},
-        ${clampStat(stats.defense)},
-        ${clampStat(stats.speed)},
-        ${stats.signature_weapon || 'Mechanical Keyboard of Truth'},
-        ${narrative.saga || 'Shipped relentless code across 2026 without flinching.'},
-        ${narrative.roast || 'Committed directly to main on a Friday afternoon.'},
-        ${narrative.quest_2027 || 'Will conquer production latency once and for all.'},
+        ${flavor.attack},
+        ${flavor.defense},
+        ${flavor.speed},
+        ${flavor.signature_weapon},
+        ${saga},
+        ${narrative.roast},
+        ${narrative.prophecy_2027},
         ${JSON.stringify(modelsUsed)}::jsonb,
         ${JSON.stringify(contributionWeeks)},
         NOW()

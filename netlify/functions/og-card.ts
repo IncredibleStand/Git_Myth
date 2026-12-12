@@ -32,6 +32,23 @@ interface HeroRow {
 const FONT_FALLBACK_URL =
   'https://raw.githubusercontent.com/google/fonts/main/ofl/spacegrotesk/SpaceGrotesk%5Bwght%5D.ttf'
 
+const OCTOCAT_PATH =
+  'M12 .297c-6.63 0-12 5.373-12 12 0 5.303 3.438 9.8 8.205 11.385.6.113.82-.258.82-.577 0-.285-.01-1.04-.015-2.04-3.338.724-4.042-1.61-4.042-1.61-.546-1.387-1.333-1.756-1.333-1.756-1.09-.745.083-.729.083-.729 1.205.084 1.84 1.236 1.84 1.236 1.07 1.835 2.809 1.305 3.495.998.108-.776.418-1.305.762-1.605-2.665-.3-5.466-1.332-5.466-5.93 0-1.31.465-2.38 1.235-3.22-.135-.303-.54-1.523.105-3.176 0 0 1.005-.322 3.3 1.23.96-.267 1.98-.399 3-.405 1.02.006 2.04.138 3 .405 2.28-1.552 3.285-1.23 3.285-1.23.645 1.653.24 2.873.12 3.176.765.84 1.23 1.91 1.23 3.22 0 4.61-2.805 5.625-5.475 5.92.42.36.81 1.096.81 2.22 0 1.606-.015 2.896-.015 3.286 0 .315.21.69.825.57C20.565 22.092 24 17.592 24 12.297c0-6.627-5.373-12-12-12'
+
+function mythBadgeSvg(x: number, y: number, size: number): string {
+  const scale = (size * 0.62) / 24
+  const inset = (size - 24 * scale) / 2
+  const radius = size * 0.22
+  const offset = size * 0.08
+  return `<g transform="translate(${x} ${y}) rotate(6 ${size / 2} ${size / 2})">
+    <rect x="${offset}" y="${offset}" width="${size}" height="${size}" rx="${radius}" fill="#070709" />
+    <rect width="${size}" height="${size}" rx="${radius}" fill="#00FF00" stroke="#070709" stroke-width="${Math.max(2, size * 0.07)}" />
+    <g transform="translate(${inset} ${inset}) scale(${scale})">
+      <path d="${OCTOCAT_PATH}" fill="#070709" />
+    </g>
+  </g>`
+}
+
 let cachedFontBuffer: Buffer | null = null
 let cachedFontPath: string | null = null
 let cachedAvatar: { url: string; data: string | null } | null = null
@@ -95,7 +112,7 @@ async function getFontPath(): Promise<string | null> {
   if (cachedFontPath) return cachedFontPath
   const buffer = await getFontBuffer()
   if (!buffer) return null
-  const path = join(tmpdir(), 'commitquest-SpaceGrotesk-Bold.ttf')
+  const path = join(tmpdir(), 'gitmyth-SpaceGrotesk-Bold.ttf')
   writeFileSync(path, buffer)
   cachedFontPath = path
   return path
@@ -109,7 +126,7 @@ async function fetchAvatarDataUri(url: string | undefined): Promise<string | nul
     const timer = setTimeout(() => controller.abort(), 3000)
     const res = await fetch(url, {
       signal: controller.signal,
-      headers: { 'User-Agent': 'CommitQuest-2026' },
+      headers: { 'User-Agent': 'GitMyth-2026' },
     })
     clearTimeout(timer)
     if (!res.ok) {
@@ -153,7 +170,7 @@ export default async function handler(req: Request): Promise<Response> {
   const challengerParam = (url.searchParams.get('challenger') || '').trim().toLowerCase()
   const opponentParam = (url.searchParams.get('opponent') || '').trim().toLowerCase()
 
-  let hero = fallbackHero(userParam || challengerParam || 'commit-quest')
+  let hero = fallbackHero(userParam || challengerParam || 'torvalds')
   let monthActivity: number[] | null = null
 
   try {
@@ -259,11 +276,12 @@ export default async function handler(req: Request): Promise<Response> {
   <rect x="48" y="48" width="88" height="88" rx="20" fill="none" stroke="#3f3f46" stroke-width="2" />
 
   ${t(152, 84, 32, '#fafafa', 700, `@${username}`, handleFit)}
-  ${t(152, 116, 15, '#a1a1aa', 500, '2026 Year in Code')}
+  ${t(152, 116, 15, '#a1a1aa', 500, "GITMYTH '26 • 2026 Year in Code")}
   ${t(48, 176, 16, '#fafafa', 700, `LVL ${hero.level} • ${hero.hero_class}`)}
   ${t(48, 198, 9, '#a1a1aa', 700, 'LIVE 2026 ACTIVITY')}
   ${activityDots}
-  ${t(48, 574, 14, '#71717a', 500, 'commit-quest.netlify.app')}
+  ${mythBadgeSvg(48, 544, 24)}
+  ${t(80, 566, 14, '#71717a', 500, 'gitmyth.netlify.app')}
 
   <rect x="460" y="48" width="336" height="180" rx="26" fill="#00FF00" />
   ${t(488, 84, 14, '#09090b', 700, 'COMMITS')}

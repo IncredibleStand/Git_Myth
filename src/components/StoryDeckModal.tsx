@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import type { ReactNode } from 'react'
 import {
   ChevronLeft,
@@ -78,6 +78,7 @@ export function StoryDeckModal({
   const [aspect, setAspect] = useState<CardAspect>('story')
   const [dragStartX, setDragStartX] = useState<number | null>(null)
   const [dragOffsetX, setDragOffsetX] = useState(0)
+  const dragMovedRef = useRef(0)
 
   const activeTheme =
     CARD_THEMES.find((theme) => theme.id === cardTheme) ?? CARD_THEMES[0]
@@ -87,6 +88,17 @@ export function StoryDeckModal({
     setCardStyle(
       STYLES[(styleIndex + direction + STYLES.length) % STYLES.length]
     )
+  }
+
+  const selectCardStyle = (targetIndex: number) => {
+    if (targetIndex === styleIndex) return
+    if (dragMovedRef.current > 6) return
+    const direction = targetIndex > styleIndex ? 1 : -1
+    setDragOffsetX(direction * -44)
+    window.setTimeout(() => {
+      setCardStyle(STYLES[targetIndex])
+      setDragOffsetX(0)
+    }, 140)
   }
 
   const currentYear = {
@@ -234,8 +246,8 @@ export function StoryDeckModal({
   }, [onClose, nextSlide, prevSlide])
 
   const copyShareLink = async () => {
-    const url = `${window.location.origin}/hero/${hero.username}`
-    await navigator.clipboard.writeText(url)
+    const url = `https://gitmyth.netlify.app/?u=${hero.username}`
+    await navigator.clipboard.writeText(`Check out my 2026 GitMyth chronicle: ${url}`)
     setCopied(true)
     setTimeout(() => setCopied(false), 2000)
   }
@@ -355,7 +367,7 @@ export function StoryDeckModal({
           {/* Header Row */}
           <div className="flex items-center justify-between">
             <span className="font-mono text-[10px] font-bold uppercase tracking-wider px-2.5 py-1 rounded-full bg-black/75 text-white">
-              COMMITQUEST &apos;26
+              GITMYTH &apos;26
             </span>
             <div className="flex items-center">
               <button
@@ -727,21 +739,25 @@ export function StoryDeckModal({
 
             {/* Card Style Carousel */}
             <div
-              className="jelly-zoomSnap jelly-delay-1 cursor-grab touch-pan-y select-none active:cursor-grabbing"
+              className="jelly-zoomSnap jelly-delay-1 touch-pan-y select-none"
               onPointerDown={(event) => {
+                event.stopPropagation()
                 try {
                   event.currentTarget.setPointerCapture(event.pointerId)
                 } catch {
                   // Synthetic pointers may not support capture.
                 }
+                dragMovedRef.current = 0
                 setDragStartX(event.clientX)
                 setDragOffsetX(0)
               }}
               onPointerMove={(event) => {
                 if (dragStartX === null) return
+                dragMovedRef.current = Math.abs(event.clientX - dragStartX)
                 setDragOffsetX(event.clientX - dragStartX)
               }}
               onPointerUp={(event) => {
+                event.stopPropagation()
                 if (dragStartX === null) return
                 try {
                   event.currentTarget.releasePointerCapture(event.pointerId)
@@ -759,6 +775,7 @@ export function StoryDeckModal({
                 setDragStartX(null)
                 setDragOffsetX(0)
               }}
+              onClick={(event) => event.stopPropagation()}
             >
               <div
                 className="relative overflow-hidden"
@@ -770,14 +787,35 @@ export function StoryDeckModal({
                       : 'none',
                 }}
               >
-                <div className="relative z-10 mx-auto w-[82%]">
+                <div className="relative z-30 mx-auto w-[82%] cursor-grab active:cursor-grabbing">
                   <HeroCardPreview
                     hero={hero}
                     style={cardStyle}
                     theme={activeTheme}
                   />
                 </div>
-                <div className="pointer-events-none absolute left-0 top-0 z-0 w-[82%] -translate-x-[64%] scale-90 opacity-45">
+                <div
+                  role="button"
+                  tabIndex={0}
+                  aria-label={`Show ${STYLES[(styleIndex - 1 + STYLES.length) % STYLES.length]} card`}
+                  onPointerDown={(event) => event.stopPropagation()}
+                  onPointerUp={(event) => event.stopPropagation()}
+                  onClick={(event) => {
+                    event.stopPropagation()
+                    selectCardStyle(
+                      (styleIndex - 1 + STYLES.length) % STYLES.length
+                    )
+                  }}
+                  onKeyDown={(event) => {
+                    if (event.key === 'Enter' || event.key === ' ') {
+                      event.preventDefault()
+                      selectCardStyle(
+                        (styleIndex - 1 + STYLES.length) % STYLES.length
+                      )
+                    }
+                  }}
+                  className="pointer-events-auto absolute left-0 top-0 z-20 w-[82%] -translate-x-[64%] scale-90 cursor-pointer opacity-45 transition-all hover:scale-[0.94] hover:opacity-95"
+                >
                   <HeroCardPreview
                     hero={hero}
                     style={
@@ -786,7 +824,24 @@ export function StoryDeckModal({
                     theme={activeTheme}
                   />
                 </div>
-                <div className="pointer-events-none absolute right-0 top-0 z-0 w-[82%] translate-x-[64%] scale-90 opacity-45">
+                <div
+                  role="button"
+                  tabIndex={0}
+                  aria-label={`Show ${STYLES[(styleIndex + 1) % STYLES.length]} card`}
+                  onPointerDown={(event) => event.stopPropagation()}
+                  onPointerUp={(event) => event.stopPropagation()}
+                  onClick={(event) => {
+                    event.stopPropagation()
+                    selectCardStyle((styleIndex + 1) % STYLES.length)
+                  }}
+                  onKeyDown={(event) => {
+                    if (event.key === 'Enter' || event.key === ' ') {
+                      event.preventDefault()
+                      selectCardStyle((styleIndex + 1) % STYLES.length)
+                    }
+                  }}
+                  className="pointer-events-auto absolute right-0 top-0 z-20 w-[82%] translate-x-[64%] scale-90 cursor-pointer opacity-45 transition-all hover:scale-[0.94] hover:opacity-95"
+                >
                   <HeroCardPreview
                     hero={hero}
                     style={STYLES[(styleIndex + 1) % STYLES.length]}
@@ -796,15 +851,19 @@ export function StoryDeckModal({
               </div>
 
               <div className="mt-2.5 flex items-center justify-center">
-                {STYLES.map((st) => (
+                {STYLES.map((st, index) => (
                   <button
                     key={st}
                     type="button"
-                    onClick={() => setCardStyle(st)}
-                    className={`mr-1.5 h-1.5 rounded-full transition-all last:mr-0 cursor-pointer ${cardStyle === st
+                    onClick={(event) => {
+                      event.stopPropagation()
+                      selectCardStyle(index)
+                    }}
+                    className={`mr-1.5 h-1.5 rounded-full transition-all last:mr-0 cursor-pointer ${
+                      cardStyle === st
                         ? 'w-5 bg-white'
                         : 'w-1.5 bg-zinc-600 hover:bg-zinc-400'
-                      }`}
+                    }`}
                     aria-label={st}
                   />
                 ))}
@@ -954,7 +1013,7 @@ export function StoryDeckModal({
                       aspect,
                     })
                     const link = document.createElement('a')
-                    link.download = `commit-quest-2026-${hero.username}-${aspect}.png`
+                    link.download = `gitmyth-2026-${hero.username}-${aspect}.png`
                     link.href = canvas.toDataURL('image/png')
                     link.click()
                   }}
@@ -975,7 +1034,7 @@ export function StoryDeckModal({
                       if (!blob) return
                       const file = new File(
                         [blob],
-                        `commit-quest-${hero.username}.png`,
+                        `gitmyth-${hero.username}.png`,
                         { type: 'image/png' }
                       )
                       if (
@@ -983,12 +1042,12 @@ export function StoryDeckModal({
                         navigator.canShare?.({ files: [file] })
                       ) {
                         await navigator.share({
-                          title: `My 2026 CommitQuest — @${hero.username}`,
+                          title: `My 2026 GitMyth — @${hero.username}`,
                           files: [file],
                         })
                       } else {
                         const link = document.createElement('a')
-                        link.download = `commit-quest-2026-${hero.username}-${aspect}.png`
+                        link.download = `gitmyth-2026-${hero.username}-${aspect}.png`
                         link.href = canvas.toDataURL('image/png')
                         link.click()
                       }
@@ -1023,41 +1082,41 @@ export function StoryDeckModal({
                     {
                       name: 'X',
                       url: `https://twitter.com/intent/tweet?text=${encodeURIComponent(
-                        `My 2026 CommitQuest: ${hero.hero_class} (${hero.commits_2026} commits)!`
+                        `Check out my 2026 GitMyth chronicle: ${hero.hero_class} (${hero.commits_2026} commits)!`
                       )}&url=${encodeURIComponent(
-                        `https://commit-quest.netlify.app/hero/${hero.username}`
+                        `https://gitmyth.netlify.app/?u=${hero.username}`
                       )}`,
                     },
                     {
                       name: 'LinkedIn',
                       url: `https://www.linkedin.com/sharing/share-offsite/?url=${encodeURIComponent(
-                        `https://commit-quest.netlify.app/hero/${hero.username}`
+                        `https://gitmyth.netlify.app/?u=${hero.username}`
                       )}`,
                     },
                     {
                       name: 'WhatsApp',
                       url: `https://wa.me/?text=${encodeURIComponent(
-                        `My 2026 CommitQuest: https://commit-quest.netlify.app/hero/${hero.username}`
+                        `Check out my 2026 GitMyth chronicle: https://gitmyth.netlify.app/?u=${hero.username}`
                       )}`,
                     },
                     {
                       name: 'Reddit',
                       url: `https://www.reddit.com/submit?url=${encodeURIComponent(
-                        `https://commit-quest.netlify.app/hero/${hero.username}`
+                        `https://gitmyth.netlify.app/?u=${hero.username}`
                       )}&title=${encodeURIComponent(
-                        `My 2026 CommitQuest — ${hero.hero_class}`
+                        `My 2026 GitMyth — ${hero.hero_class}`
                       )}`,
                     },
                     {
                       name: 'Threads',
                       url: `https://threads.net/intent/post?text=${encodeURIComponent(
-                        `My 2026 CommitQuest: https://commit-quest.netlify.app/hero/${hero.username}`
+                        `Check out my 2026 GitMyth chronicle: https://gitmyth.netlify.app/?u=${hero.username}`
                       )}`,
                     },
                     {
                       name: 'Bluesky',
                       url: `https://bsky.app/intent/compose?text=${encodeURIComponent(
-                        `My 2026 CommitQuest: ${hero.hero_class} (${hero.commits_2026} commits) https://commit-quest.netlify.app/hero/${hero.username}`
+                        `Check out my 2026 GitMyth chronicle: ${hero.hero_class} (${hero.commits_2026} commits) https://gitmyth.netlify.app/?u=${hero.username}`
                       )}`,
                     },
                   ].map((s, i) => (
@@ -1091,13 +1150,13 @@ export function StoryDeckModal({
                 </div>
                 <div className="flex items-center">
                   <div className="flex-1 px-2.5 py-2 rounded-2xl bg-zinc-200 font-mono text-[10px] truncate mr-2">
-                    {`[![My 2026 CommitQuest](https://commit-quest.netlify.app/api/og?user=${hero.username})](https://commit-quest.netlify.app/hero/${hero.username})`}
+                    {`[![My 2026 GitMyth](https://gitmyth.netlify.app/api/og?user=${hero.username})](https://gitmyth.netlify.app/?u=${hero.username})`}
                   </div>
                   <button
                     type="button"
                     onClick={async () => {
                       await navigator.clipboard.writeText(
-                        `[![My 2026 CommitQuest](https://commit-quest.netlify.app/api/og?user=${hero.username})](https://commit-quest.netlify.app/hero/${hero.username})`
+                        `[![My 2026 GitMyth](https://gitmyth.netlify.app/api/og?user=${hero.username})](https://gitmyth.netlify.app/?u=${hero.username})`
                       )
                       setCopiedReadme(true)
                       setTimeout(() => setCopiedReadme(false), 2000)

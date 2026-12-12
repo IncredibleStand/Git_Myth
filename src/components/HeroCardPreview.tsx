@@ -59,7 +59,8 @@ function CardFooter({ dark = false }: { dark?: boolean }) {
       className={`mt-3 flex items-center justify-between font-mono text-[7px] uppercase ${dark ? 'text-black/55' : 'text-zinc-300'
         }`}
     >
-      <span>commit-quest.netlify.app</span>
+      <span>GITMYTH &apos;26</span>
+      <span className="mx-1">GITMYTH.NETLIFY.APP</span>
       <span className={dark ? 'font-bold text-black' : 'font-bold text-zinc-300'}>
         POWERED BY NETLIFY
       </span>
@@ -458,7 +459,7 @@ export function HeroCardPreview({
   return (
     <div className={`overflow-hidden rounded-3xl border border-zinc-800 bg-[#09090b] p-3.5 text-white ${className}`}>
       <div className="mb-1 flex items-center justify-between font-mono text-[8px] uppercase text-zinc-300">
-        <span>CommitQuest '26</span>
+        <span>GitMyth '26</span>
         <ProfileLink username={hero.username} className="hover:text-white">
           @{hero.username}
         </ProfileLink>

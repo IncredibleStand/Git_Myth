@@ -6,8 +6,8 @@ import type {
 } from 'react'
 import { Sparkles, Trophy } from 'lucide-react'
 import { QuestRealm3D } from './components/QuestRealm3D'
+import { StarfieldBg } from './components/StarfieldBg'
 import { StoryDeckModal } from './components/StoryDeckModal'
-import { SummoningRitual } from './components/SummoningRitual'
 import { VsChallengeView } from './components/VsChallengeView'
 import { soundtrack } from './utils/soundtrack'
 import type { Hero, LeaderboardResponse } from './types'
@@ -221,32 +221,40 @@ function MarqueePill({
   )
 }
 
-function BrandMark({ className = '' }: { className?: string }) {
+const OCTOCAT_PATH =
+  'M12 .297c-6.63 0-12 5.373-12 12 0 5.303 3.438 9.8 8.205 11.385.6.113.82-.258.82-.577 0-.285-.01-1.04-.015-2.04-3.338.724-4.042-1.61-4.042-1.61-.546-1.387-1.333-1.756-1.333-1.756-1.09-.745.083-.729.083-.729 1.205.084 1.84 1.236 1.84 1.236 1.07 1.835 2.809 1.305 3.495.998.108-.776.418-1.305.762-1.605-2.665-.3-5.466-1.332-5.466-5.93 0-1.31.465-2.38 1.235-3.22-.135-.303-.54-1.523.105-3.176 0 0 1.005-.322 3.3 1.23.96-.267 1.98-.399 3-.405 1.02.006 2.04.138 3 .405 2.28-1.552 3.285-1.23 3.285-1.23.645 1.653.24 2.873.12 3.176.765.84 1.23 1.91 1.23 3.22 0 4.61-2.805 5.625-5.475 5.92.42.36.81 1.096.81 2.22 0 1.606-.015 2.896-.015 3.286 0 .315.21.69.825.57C20.565 22.092 24 17.592 24 12.297c0-6.627-5.373-12-12-12'
+
+function GitMythLogo({
+  size = 36,
+  className = '',
+}: {
+  size?: number
+  className?: string
+}) {
   return (
     <svg
-      viewBox="0 0 48 48"
+      width={size}
+      height={size}
+      viewBox="0 0 64 64"
       className={className}
       fill="none"
       aria-hidden="true"
     >
-      <rect width="48" height="48" rx="12" fill="#00FF00" />
-      <g transform="translate(48,0) scale(-1,1)" fill="#050505">
-        <path d="M14.5 16.5 L17.5 8.5 L23 14.5 Z" />
-        <path d="M33.5 16.5 L30.5 8.5 L25 14.5 Z" />
-        <path d="M24 12.5 C17.1 12.5 11.5 18.1 11.5 25 C11.5 31.9 17.1 37.5 24 37.5 C30.9 37.5 36.5 31.9 36.5 25 C36.5 18.1 30.9 12.5 24 12.5 Z" />
-        <rect x="15.5" y="21.5" width="17" height="5.5" rx="2.75" fill="#00FF00" />
-        <circle cx="19.5" cy="24.2" r="1.4" fill="#050505" />
-        <circle cx="28.5" cy="24.2" r="1.4" fill="#050505" />
-        <path d="M9 37 C9 33.5 12.5 31 17 31 L31 31 C35.5 31 39 33.5 39 37 L39 43 L9 43 Z" />
-        <path d="M35.5 31 C41 30 43.5 25.5 41.5 21 C40.5 18.8 37.3 19.7 38.3 22 C39.2 24 37.4 26.3 34 27.2 Z" />
-        <path
-          d="M20 35 L24 39 L28 35"
-          stroke="#00FF00"
-          strokeWidth="2"
-          strokeLinecap="round"
-          strokeLinejoin="round"
-          fill="none"
+      <g transform="rotate(6 32 32)">
+        <rect x="12" y="12" width="44" height="44" rx="11" fill="#070709" />
+        <rect
+          x="6"
+          y="6"
+          width="44"
+          height="44"
+          rx="11"
+          fill="#00FF00"
+          stroke="#070709"
+          strokeWidth="3"
         />
+        <g transform="translate(13 13) scale(1.25)">
+          <path d={OCTOCAT_PATH} fill="#070709" />
+        </g>
       </g>
     </svg>
   )
@@ -292,6 +300,132 @@ function OverdriveBurst() {
   )
 }
 
+const LOADING_PHASES = [
+  {
+    stage: 'SUMMONING 2026',
+    headline: 'Reading your 2026 commits...',
+    next: 'Next up: mapping your streak & peak months.',
+  },
+  {
+    stage: 'FORGING MYTH',
+    headline: 'Forging your RPG class...',
+    next: 'Next up: calculating XP, stats & signature lore.',
+  },
+  {
+    stage: 'INSCRIBING SAGA',
+    headline: 'Inscribing your 2026 myth...',
+    next: 'Next up: opening your 8-slide story deck.',
+  },
+]
+
+const CONTRIBUTION_SHADES = [
+  '#161b22',
+  '#0e4429',
+  '#196c3b',
+  '#26a641',
+  '#39d353',
+]
+
+function StoryLoadingCard({
+  handle,
+  onClose,
+}: {
+  handle: string
+  onClose: () => void
+}) {
+  const [progress, setProgress] = useState(8)
+
+  useEffect(() => {
+    const timer = window.setInterval(() => {
+      setProgress((value) => {
+        if (value >= 94) return value
+        const step = value < 36 ? 4.2 : value < 73 ? 2.1 : 1
+        return Math.min(94, value + step)
+      })
+    }, 180)
+    return () => window.clearInterval(timer)
+  }, [])
+
+  const phaseIndex = progress <= 35 ? 0 : progress <= 72 ? 1 : 2
+  const phase = LOADING_PHASES[phaseIndex]
+  const seed = handle
+    .split('')
+    .reduce((total, character) => total + character.charCodeAt(0), 0)
+  const activeCell = Math.min(29, Math.floor((progress / 100) * 30))
+
+  return (
+    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/90 p-4 backdrop-blur-xl">
+      <div className="relative flex h-[640px] max-h-[calc(100dvh-2rem)] w-full max-w-[400px] flex-col overflow-y-auto rounded-[36px] border border-white/15 bg-[#0B0B0E] p-7 shadow-2xl sm:h-[680px] sm:max-w-[420px] sm:p-8">
+        <div className="flex items-center">
+          <div className="h-1 flex-1 overflow-hidden rounded-full bg-white/10">
+            <div
+              className="h-full rounded-full bg-[#00FF00] transition-all duration-300"
+              style={{ width: `${progress}%` }}
+            />
+          </div>
+          <button
+            type="button"
+            onClick={onClose}
+            aria-label="Cancel loading"
+            className="ml-3 flex h-8 w-8 shrink-0 items-center justify-center rounded-full border border-white/15 text-zinc-300 hover:border-white hover:text-white"
+          >
+            ✕
+          </button>
+        </div>
+
+        <div className="flex flex-1 items-center justify-center py-6">
+          <div className="grid grid-cols-6">
+            {Array.from({ length: 30 }).map((_, index) => {
+              const isActive = index === activeCell
+              const shade =
+                CONTRIBUTION_SHADES[
+                  (index * 7 + seed) % CONTRIBUTION_SHADES.length
+                ]
+              return (
+                <div key={index} className="p-1">
+                  <div
+                    className={`h-9 w-9 rounded-lg transition-all duration-300 sm:h-10 sm:w-10 ${
+                      isActive
+                        ? '-rotate-6 scale-110 ring-2 ring-white ring-offset-2 ring-offset-[#0B0B0E]'
+                        : ''
+                    }`}
+                    style={{ backgroundColor: isActive ? '#C6FF00' : shade }}
+                  />
+                </div>
+              )
+            })}
+          </div>
+        </div>
+
+        <div className="mt-auto">
+          <div className="mb-3 flex items-center justify-between font-['JetBrains_Mono'] text-[11px] uppercase tracking-[0.16em]">
+            <span className="flex items-center text-[#00FF00]">
+              <span className="mr-2 h-1.5 w-1.5 animate-pulse rounded-full bg-[#00FF00]" />
+              {phase.stage} • {Math.round(progress)}%
+            </span>
+            <span className="ml-2 truncate text-zinc-300">@{handle}</span>
+          </div>
+          <div
+            key={phaseIndex}
+            className="animate-morphIn text-3xl font-extrabold leading-[1.08] tracking-tight text-white sm:text-4xl"
+          >
+            {phase.headline}
+          </div>
+          <div className="mt-2.5 text-sm text-zinc-400">{phase.next}</div>
+        </div>
+
+        <div className="mt-6 flex items-center justify-between border-t border-white/10 pt-6 font-['JetBrains_Mono'] text-[11px] tracking-[0.18em]">
+          <span className="flex items-center text-white">
+            <span className="mr-2 h-3 w-3 rounded-[3px] bg-[#00FF00]" />
+            GITMYTH &apos;26
+          </span>
+          <span className="text-zinc-400">2026 EDITION</span>
+        </div>
+      </div>
+    </div>
+  )
+}
+
 export function App() {
   const searchInputRef = useRef<HTMLInputElement>(null)
   const spotlightRef = useRef<HTMLDivElement>(null)
@@ -299,6 +433,8 @@ export function App() {
   const logoTimerRef = useRef<number | null>(null)
   const logoClicksRef = useRef(0)
   const vsLoadInFlightRef = useRef<string | null>(null)
+  const loadingCancelRef = useRef(false)
+  const leaderboardRef = useRef<LeaderboardResponse | null>(null)
 
   const [usernameInput, setUsernameInput] = useState('')
   const [summoningUser, setSummoningUser] = useState('')
@@ -316,6 +452,7 @@ export function App() {
   const [realmError, setRealmError] = useState<string | null>(null)
 
   const [leaderboard, setLeaderboard] = useState<LeaderboardResponse | null>(null)
+  const [totalForgedCount, setTotalForgedCount] = useState(4)
   const [isVsPageOpen, setIsVsPageOpen] = useState(
     () =>
       typeof window !== 'undefined' && /^\/vs\//.test(window.location.pathname)
@@ -356,10 +493,49 @@ export function App() {
       if (res.ok) {
         const data = (await res.json()) as LeaderboardResponse
         setLeaderboard(data)
+        const roster = data.legends ?? data.developers ?? []
+        const count = data.totalCount ?? Math.max(roster.length, 4)
+        setTotalForgedCount((previous) => Math.max(previous, count))
       }
     } catch {
       // Silently ignore leaderboard refresh errors.
     }
+  }, [])
+
+  const upsertLegend = useCallback((nextHero: Hero) => {
+    const key = nextHero.username.toLowerCase()
+    const currentRoster =
+      leaderboardRef.current?.legends ??
+      leaderboardRef.current?.developers ??
+      []
+    const alreadyListed = currentRoster.some(
+      (dev) => dev.username.toLowerCase() === key
+    )
+    const roster = [
+      nextHero,
+      ...currentRoster.filter((dev) => dev.username.toLowerCase() !== key),
+    ]
+    setLeaderboard((previous) =>
+      previous
+        ? {
+            ...previous,
+            developers: roster,
+            legends: roster,
+            totalCount: Math.max(previous.totalCount ?? 0, roster.length),
+          }
+        : {
+            developers: roster,
+            legends: roster,
+            totalCount: roster.length,
+            recent_battles: [],
+            stats: { total_heroes: roster.length, total_battles: 0 },
+          }
+    )
+    setTotalForgedCount((previous) =>
+      alreadyListed
+        ? Math.max(previous, roster.length)
+        : Math.max(previous + 1, roster.length)
+    )
   }, [])
 
   const unwrapHero = useCallback(
@@ -367,6 +543,8 @@ export function App() {
       const clean = targetUsername.trim().replace(/^@/, '').toLowerCase()
       if (!clean) return
 
+      const startedAt = Date.now()
+      loadingCancelRef.current = false
       setLoadingHero(true)
       setHeroError(null)
       setUsernameInput(clean)
@@ -384,7 +562,16 @@ export function App() {
           throw new Error(data.error || 'Failed to unwrap developer.')
         }
 
+        const elapsed = Date.now() - startedAt
+        if (elapsed < 600) {
+          await new Promise((resolve) =>
+            window.setTimeout(resolve, 600 - elapsed)
+          )
+        }
+        if (loadingCancelRef.current) return
+
         setHero(data.hero)
+        upsertLegend(data.hero)
         setStoryOpen(true)
         window.history.replaceState(null, '', `/hero/${clean}`)
         void fetchLeaderboard()
@@ -396,7 +583,7 @@ export function App() {
         setLoadingHero(false)
       }
     },
-    [fetchLeaderboard]
+    [fetchLeaderboard, upsertLegend]
   )
 
   const forgeHeroProfile = useCallback(
@@ -462,6 +649,7 @@ export function App() {
     const forged = await forgeHeroProfile(clean)
     if (forged.hero) {
       setVsFriend(forged.hero)
+      upsertLegend(forged.hero)
       void fetchLeaderboard()
     } else if (forged.status === 404) {
       setVsCompareError(
@@ -556,16 +744,27 @@ export function App() {
     }
   }
 
-  const marqueeEntries = useMemo<MarqueeEntry[]>(() => {
-    const fromBoard = sortedDevelopers.map((dev) => ({
-      username: dev.username,
-      avatar_url: dev.avatar_url,
-      hero_class: dev.hero_class,
-      level: dev.level,
-      xp: dev.xp,
-      top_language: dev.top_language,
-    }))
-    const fromPresets = JUDGE_PRESETS.map((preset) => ({
+  const marqueeLegends = useMemo<MarqueeEntry[]>(() => {
+    const roster = leaderboard?.legends ?? leaderboard?.developers ?? []
+    const source = roster.length > 0 ? roster : sortedDevelopers
+    const seen = new Set<string>()
+    const entries = source
+      .map((dev) => ({
+        username: dev.username,
+        avatar_url: dev.avatar_url,
+        hero_class: dev.hero_class,
+        level: dev.level,
+        xp: dev.xp ?? 0,
+        top_language: dev.top_language,
+      }))
+      .filter((entry) => {
+        const key = entry.username.toLowerCase()
+        if (seen.has(key)) return false
+        seen.add(key)
+        return true
+      })
+    if (entries.length > 0) return entries
+    return JUDGE_PRESETS.map((preset) => ({
       username: preset.handle,
       avatar_url: `https://github.com/${preset.handle}.png`,
       hero_class: preset.heroClass,
@@ -573,29 +772,32 @@ export function App() {
       xp: preset.xp,
       top_language: preset.language,
     }))
-    const seen = new Set<string>()
-    const merged = [...fromBoard, ...fromPresets].filter((entry) => {
-      if (seen.has(entry.username)) return false
-      seen.add(entry.username)
-      return true
-    })
-    return merged.length > 0 ? merged : fromPresets
-  }, [sortedDevelopers])
+  }, [leaderboard, sortedDevelopers])
 
-  const marqueeRowA = useMemo(
-    () => [...marqueeEntries, ...marqueeEntries],
-    [marqueeEntries]
-  )
+  const marqueeRowA = useMemo(() => {
+    const base = marqueeLegends.filter((_, index) => index % 2 === 0)
+    const row = base.length > 0 ? base : marqueeLegends
+    return [...row, ...row]
+  }, [marqueeLegends])
+
   const marqueeRowB = useMemo(() => {
-    const reversed = [...marqueeEntries].reverse()
-    return [...reversed, ...reversed]
-  }, [marqueeEntries])
+    const base = marqueeLegends.filter((_, index) => index % 2 === 1)
+    const row = base.length > 0 ? base : [...marqueeLegends].reverse()
+    return [...row, ...row]
+  }, [marqueeLegends])
+
+  useEffect(() => {
+    leaderboardRef.current = leaderboard
+  }, [leaderboard])
 
   useEffect(() => {
     void fetchLeaderboard()
     const match = window.location.pathname.match(/^\/hero\/([^/]+)/)
     if (match && match[1]) {
       void unwrapHero(decodeURIComponent(match[1]))
+    } else {
+      const queryUser = new URLSearchParams(window.location.search).get('u')
+      if (queryUser) void unwrapHero(queryUser)
     }
   }, [fetchLeaderboard, unwrapHero])
 
@@ -696,8 +898,6 @@ export function App() {
     []
   )
 
-  const totalHeroes = leaderboard?.stats?.total_heroes ?? 0
-
   return (
     <div className="relative min-h-screen overflow-x-hidden text-[#fafafa]">
       <div ref={spotlightRef} className="spotlight-aura" aria-hidden="true" />
@@ -708,12 +908,12 @@ export function App() {
           <button
             type="button"
             onClick={handleLogoClick}
-            aria-label="CommitQuest emblem"
+            aria-label="GitMyth emblem"
             className="flex items-center rounded-full py-1 pl-1 pr-3 transition-opacity hover:opacity-90"
           >
-            <BrandMark className="mr-2 h-9 w-9" />
+            <GitMythLogo size={36} className="mr-2" />
             <span className="font-display text-sm font-bold tracking-tight sm:text-base">
-              CommitQuest
+              GitMyth
             </span>
           </button>
 
@@ -721,12 +921,14 @@ export function App() {
             <div className="flex items-center rounded-full border border-white/10 bg-white/[0.03] px-3 py-1.5">
               <span className="mr-2 h-1.5 w-1.5 animate-pulse rounded-full bg-emerald-400" />
               <span className="font-mono text-[10px] font-bold uppercase text-zinc-200">
-                {totalHeroes} Legends Forged
+                {totalForgedCount} Legends Forged
               </span>
             </div>
           </div>
         </div>
       </header>
+
+      <StarfieldBg />
 
       <main className="relative z-10 mx-auto w-full max-w-[1680px] px-4 pb-0 pt-10 sm:px-6 sm:pt-16 lg:px-10 2xl:px-16">
         {/* Hero stage */}
@@ -801,13 +1003,15 @@ export function App() {
             {JUDGE_PRESETS.map((preset) => (
               <div key={preset.handle} className="relative mr-2 mb-2">
                 {previewPreset === preset.handle && (
-                  <div className="pointer-events-none absolute -top-16 left-1/2 z-30 -translate-x-1/2 animate-scalePop">
-                    <img
-                      src={`https://github.com/${preset.handle}.png`}
-                      alt=""
-                      draggable={false}
-                      className="h-14 w-14 rounded-full border-2 border-[var(--accent)] object-cover shadow-[0_8px_20px_rgba(0,255,0,0.3)]"
-                    />
+                  <div className="pointer-events-none absolute -top-16 left-1/2 z-30 -translate-x-1/2">
+                    <div className="flex aspect-square h-14 w-14 min-h-[56px] min-w-[56px] shrink-0 animate-scalePop items-center justify-center overflow-hidden rounded-full border-2 border-[#00FF00]">
+                      <img
+                        src={`https://github.com/${preset.handle}.png`}
+                        alt=""
+                        draggable={false}
+                        className="block h-full w-full rounded-full object-cover object-center"
+                      />
+                    </div>
                   </div>
                 )}
                 <button
@@ -840,12 +1044,6 @@ export function App() {
               {heroError}
             </div>
           )}
-
-          {loadingHero && (
-            <div className="mx-auto mt-8 max-w-2xl text-left">
-              <SummoningRitual username={summoningUser} />
-            </div>
-          )}
         </section>
 
         {/* Dual-row kinetic marquee */}
@@ -870,6 +1068,10 @@ export function App() {
               ))}
             </div>
           </div>
+          <p className="mt-4 text-center text-xs uppercase tracking-[0.18em] text-zinc-400 sm:text-sm font-['JetBrains_Mono']">
+            <span className="font-semibold text-[#00FF00]">{totalForgedCount}+</span>{' '}
+            legends unwrapped across GitHub
+          </p>
         </section>
 
         {/* Dual showcase */}
@@ -923,7 +1125,7 @@ export function App() {
                     2026 HALL OF FAME
                   </h3>
                   <span className="mt-2 font-mono text-[9px] uppercase tracking-wider text-zinc-300 sm:mt-0">
-                    {totalHeroes} Legends
+                    {totalForgedCount} Legends
                   </span>
                 </div>
 
@@ -1024,7 +1226,7 @@ export function App() {
 
           <div className="relative mx-auto flex max-w-6xl flex-wrap items-center justify-between px-4 pb-8 pt-6 sm:px-8">
             <div className="mb-3 flex items-center sm:mb-0">
-              <BrandMark className="mr-2 h-6 w-6" />
+              <GitMythLogo size={24} className="mr-2" />
               <span className="font-['JetBrains_Mono'] text-xs tracking-[0.2em] text-zinc-200">
                 2026 GITHUB UNWRAPPED
               </span>
@@ -1036,14 +1238,14 @@ export function App() {
 
           <div className="relative mx-auto w-full max-w-6xl select-none px-4 sm:px-8">
             <svg
-              viewBox="0 0 1120 190"
+              viewBox="0 0 1120 260"
               className="h-auto w-full overflow-visible"
               role="img"
-              aria-label="Commit Quest"
+              aria-label="GitMyth"
             >
               <defs>
                 <linearGradient
-                  id="cqFooterGrad"
+                  id="gmFooterGrad"
                   x1="0%"
                   y1="0%"
                   x2="100%"
@@ -1054,7 +1256,7 @@ export function App() {
                   <stop offset="100%" stopColor="#00C853" />
                 </linearGradient>
                 <filter
-                  id="cqFooterGlow"
+                  id="gmFooterGlow"
                   x="-20%"
                   y="-40%"
                   width="140%"
@@ -1071,16 +1273,16 @@ export function App() {
               </defs>
               <text
                 x="50%"
-                y="148"
+                y="198"
                 textAnchor="middle"
-                fill="url(#cqFooterGrad)"
+                fill="url(#gmFooterGrad)"
                 fontFamily="'Space Grotesk', sans-serif"
                 fontWeight="800"
-                fontSize="164"
-                letterSpacing="-4"
-                filter="url(#cqFooterGlow)"
+                fontSize="240"
+                letterSpacing="-6"
+                filter="url(#gmFooterGlow)"
               >
-                Commit Quest
+                GitMyth
               </text>
             </svg>
           </div>
@@ -1102,6 +1304,16 @@ export function App() {
       )}
 
       {burstKey > 0 && <OverdriveBurst key={burstKey} />}
+
+      {loadingHero && (
+        <StoryLoadingCard
+          handle={summoningUser || 'legend'}
+          onClose={() => {
+            loadingCancelRef.current = true
+            setLoadingHero(false)
+          }}
+        />
+      )}
 
       {storyOpen && hero && (
         <StoryDeckModal

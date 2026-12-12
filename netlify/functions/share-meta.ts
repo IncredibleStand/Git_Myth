@@ -17,14 +17,14 @@ function escapeAttr(str: string): string {
 
 export default async function handler(req: Request): Promise<Response> {
   const url = new URL(req.url)
-  const canonical = 'https://commit-quest.netlify.app'
+  const canonical = 'https://gitmyth.netlify.app'
   const heroMatch = url.pathname.match(/^\/hero\/([^/]+)/)
   const vsMatch = url.pathname.match(/^\/vs\/([^/]+)/)
 
-  let title = "CommitQuest '26 — 2026 Developer RPG & Unwrapped"
+  let title = 'GitMyth — 2026 GitHub Unwrapped'
   let description =
-    'Forge your 2026 GitHub history into an interactive RPG chronicle and head-to-head arena.'
-  let ogImage = `${canonical}/api/og?user=commit-quest&v=3`
+    'Turn your 2026 GitHub history into an interactive RPG story, collectible card, and explorable 3D contribution realm.'
+  let ogImage = `${canonical}/api/og?user=torvalds&v=3`
 
   try {
     const db = getDb()
@@ -40,15 +40,15 @@ export default async function handler(req: Request): Promise<Response> {
 
       if (rows.length > 0) {
         const h = rows[0]
-        title = `@${h.username} (${h.hero_class}) — CommitQuest 2026`
+        title = `@${h.username} (${h.hero_class}) — GitMyth 2026`
         description = `Level ${h.level} • ${h.commits_2026} commits shipped in 2026. View @${h.username}'s RPG chronicle.`
       } else {
-        title = `@${username} — CommitQuest 2026`
+        title = `@${username} — GitMyth 2026`
       }
     } else if (vsMatch && vsMatch[1]) {
       const username = decodeURIComponent(vsMatch[1]).toLowerCase()
-      title = `Can you beat @${username}? — CommitQuest 2026`
-      description = `Compare your 2026 GitHub stats against @${username} and clash in the CommitQuest Arena.`
+      title = `Can you beat @${username}? — GitMyth 2026`
+      description = `Compare your 2026 GitHub stats against @${username} on GitMyth.`
       ogImage = `${canonical}/api/og?user=${encodeURIComponent(username)}&v=3`
     }
   } catch (err) {
