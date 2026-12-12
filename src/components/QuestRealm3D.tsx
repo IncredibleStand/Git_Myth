@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import * as THREE from 'three'
+import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js'
 import type { ContributionWeek, Hero } from '../types'
 
 interface QuestRealm3DProps {
@@ -8,7 +9,16 @@ interface QuestRealm3DProps {
   compact?: boolean
   fullScreen?: boolean
   onClose?: () => void
-  onQuestAccepted?: () => void
+  onSwitchUser?: () => void
+}
+
+interface HoverInfo {
+  owner: string
+  date: string
+  count: number
+  level: number
+  x: number
+  y: number
 }
 
 const MONTHS_FULL = [
@@ -40,6 +50,8 @@ const MONTHS_SHORT = [
   'NOV',
   'DEC',
 ]
+
+const LEVEL_COLORS = ['#161b22', '#0e4429', '#006d32', '#26a641', '#00FF00']
 
 const CONTRIBUTION_START = new Date(Date.UTC(2025, 11, 28))
 
@@ -102,53 +114,64 @@ function monthStats(weeks: ContributionWeek[], month: number) {
   const [start, end] = monthRange(weeks, month)
   let commits = 0
   let peak = 0
+  let peakDate = ''
   for (let week = start; week <= end; week += 1) {
     for (const day of weeks[week] ?? []) {
       if (!day.date.startsWith('2026')) continue
+      const parsed = new Date(`${day.date}T00:00:00Z`)
+      if (parsed.getUTCMonth() !== month) continue
       commits += day.count
-      peak = Math.max(peak, day.count)
-    }
-  }
-  return { commits, peak }
-}
-
-function longestStreakCell(weeks: ContributionWeek[]): {
-  startIndex: number
-  length: number
-} {
-  let bestStart = 0
-  let bestLength = 0
-  let currentStart = 0
-  let currentLength = 0
-  let index = 0
-  for (const week of weeks) {
-    for (const day of week) {
-      if (day.count > 0) {
-        if (currentLength === 0) currentStart = index
-        currentLength += 1
-        if (currentLength > bestLength) {
-          bestLength = currentLength
-          bestStart = currentStart
-        }
-      } else {
-        currentLength = 0
+      if (day.count > peak) {
+        peak = day.count
+        peakDate = day.date
       }
-      index += 1
     }
   }
-  return { startIndex: bestStart, length: bestLength }
+  return { commits, peak, peakDate }
 }
 
-function pillarColor(level: number, friend = false): THREE.Color {
-  if (friend) {
-    if (level === 0) return new THREE.Color('#0d1518')
-    if (level <= 2) return new THREE.Color('#00a7bb')
-    return new THREE.Color('#00E5FF')
+function fullDate(date: string) {
+  if (!date) return ''
+  const parsed = new Date(`${date}T00:00:00Z`)
+  return parsed.toLocaleDateString('en-US', {
+    weekday: 'long',
+    month: 'long',
+    day: 'numeric',
+    year: 'numeric',
+    timeZone: 'UTC',
+  })
+}
+
+function intensityLabel(level: number) {
+  if (level === 0) return 'Rest Day'
+  if (level === 1) return 'Steady'
+  if (level === 2) return 'High Activity'
+  if (level === 3) return 'Peak Output'
+  return 'Legendary'
+}
+
+function makeTextSprite(text: string, color: string, scale: number) {
+  const canvas = document.createElement('canvas')
+  canvas.width = 512
+  canvas.height = 128
+  const ctx = canvas.getContext('2d')
+  if (ctx) {
+    ctx.font = '700 54px "Space Grotesk", sans-serif'
+    ctx.textAlign = 'center'
+    ctx.textBaseline = 'middle'
+    ctx.fillStyle = color
+    ctx.fillText(text, 256, 64)
   }
-  if (level === 0) return new THREE.Color('#121614')
-  if (level === 1) return new THREE.Color('#00cc44')
-  if (level <= 3) return new THREE.Color('#00FF00')
-  return new THREE.Color('#00E5FF')
+  const texture = new THREE.CanvasTexture(canvas)
+  texture.needsUpdate = true
+  const material = new THREE.SpriteMaterial({
+    map: texture,
+    transparent: true,
+    depthWrite: false,
+  })
+  const sprite = new THREE.Sprite(material)
+  sprite.scale.set(scale, scale * 0.25, 1)
+  return sprite
 }
 
 function disposeObject(object: THREE.Object3D) {
@@ -159,10 +182,15 @@ function disposeObject(object: THREE.Object3D) {
       | THREE.Material
       | THREE.Material[]
       | undefined
+    const disposeMaterial = (entry: THREE.Material) => {
+      const mapped = entry as THREE.Material & { map?: THREE.Texture | null }
+      mapped.map?.dispose()
+      entry.dispose()
+    }
     if (Array.isArray(material)) {
-      material.forEach((entry) => entry.dispose())
-    } else {
-      material?.dispose()
+      material.forEach(disposeMaterial)
+    } else if (material) {
+      disposeMaterial(material)
     }
   })
 }
@@ -173,54 +201,46 @@ export function QuestRealm3D({
   compact = false,
   fullScreen = false,
   onClose,
-  onQuestAccepted,
+  onSwitchUser,
 }: QuestRealm3DProps) {
   const containerRef = useRef<HTMLDivElement>(null)
   const apiRef = useRef<{
-    select: (index: number) => void
-    ignite: () => void
+    select: (month: number | null) => void
+    clear: () => void
   } | null>(null)
-  const questCallbackRef = useRef(onQuestAccepted)
-  const [activeIndex, setActiveIndex] = useState(0)
-  const [ignited, setIgnited] = useState(Boolean(hero.quest_accepted))
+  const [activeMonth, setActiveMonth] = useState<number | null>(null)
+  const [hovered, setHovered] = useState<HoverInfo | null>(null)
+  const [inspected, setInspected] = useState<HoverInfo | null>(null)
+  const [showHint, setShowHint] = useState(true)
   const [failed, setFailed] = useState(false)
 
-  useEffect(() => {
-    questCallbackRef.current = onQuestAccepted
-  }, [onQuestAccepted])
-
-  useEffect(() => {
-    setIgnited(Boolean(hero.quest_accepted))
-    setActiveIndex(0)
-  }, [hero.username, hero.quest_accepted])
+  const isTouchDevice =
+    typeof window !== 'undefined' &&
+    window.matchMedia('(pointer: coarse)').matches
 
   const heroWeeks = fallbackWeeks(hero)
   const friendWeeks = friendHero ? fallbackWeeks(friendHero) : null
 
-  const setChapter = useCallback((index: number) => {
-    const next = Math.max(0, Math.min(12, index))
-    setActiveIndex(next)
-    apiRef.current?.select(next)
+  const setChapter = useCallback((month: number | null) => {
+    setActiveMonth(month)
+    apiRef.current?.select(month)
   }, [])
 
-  const chapter =
-    activeIndex >= 12
-      ? {
-          label: 'FINAL CHAPTER • 2027 HORIZON PORTAL',
-          title: ignited ? 'OATH SEALED' : 'IGNITE THE 2027 QUEST',
-          detail: `@${hero.username} • ${ignited ? 'ON QUEST' : 'AWAITING YOUR OATH'}`,
-        }
-      : (() => {
-          const stats = monthStats(heroWeeks, activeIndex)
-          const friendStats = friendWeeks
-            ? monthStats(friendWeeks, activeIndex)
-            : null
-          return {
-            label: `CHAPTER ${String(activeIndex + 1).padStart(2, '0')} • ${MONTHS_SHORT[activeIndex]}`,
-            title: `${MONTHS_FULL[activeIndex]} 2026`,
-            detail: `${stats.commits.toLocaleString()} COMMITS SHIPPED • PEAK DAY: ${stats.peak}${friendStats ? ` • @${friendHero?.username}: ${friendStats.commits.toLocaleString()} COMMITS` : ''}`,
-          }
-        })()
+  const stats =
+    activeMonth === null ? null : monthStats(heroWeeks, activeMonth)
+  const friendStats =
+    activeMonth !== null && friendWeeks
+      ? monthStats(friendWeeks, activeMonth)
+      : null
+  const monthCommitVolumes = MONTHS_SHORT.map(
+    (_, index) => monthStats(heroWeeks, index).commits
+  )
+  const maxMonthVolume = Math.max(1, ...monthCommitVolumes)
+
+  const dockTitle =
+    activeMonth === null
+      ? '2026 Overview'
+      : `${MONTHS_FULL[activeMonth].toUpperCase()} 2026 • ${stats?.commits ?? 0} ${(stats?.commits ?? 0) === 1 ? 'Commit' : 'Commits'}${friendStats ? ` • VS ${friendStats.commits}` : ''}`
 
   useEffect(() => {
     const container = containerRef.current
@@ -230,7 +250,6 @@ export function QuestRealm3D({
     try {
       renderer = new THREE.WebGLRenderer({
         antialias: true,
-        alpha: false,
         powerPreference: 'high-performance',
       })
     } catch {
@@ -240,456 +259,406 @@ export function QuestRealm3D({
 
     const scene = new THREE.Scene()
     scene.background = new THREE.Color('#070709')
-    scene.fog = new THREE.FogExp2('#070709', 0.022)
+    scene.fog = new THREE.FogExp2('#070709', 0.008)
 
-    const camera = new THREE.PerspectiveCamera(46, 1, 0.1, 400)
-    camera.position.set(20, 14, 24)
+    const camera = new THREE.PerspectiveCamera(46, 1, 0.1, 500)
+    camera.position.set(28, 22, 34)
 
     renderer.setPixelRatio(Math.min(window.devicePixelRatio, compact ? 1.5 : 2))
     renderer.setClearColor('#070709', 1)
     renderer.domElement.style.display = 'block'
     renderer.domElement.style.width = '100%'
     renderer.domElement.style.height = '100%'
+    renderer.domElement.style.cursor = 'grab'
     container.appendChild(renderer.domElement)
 
-    const glowCanvas = document.createElement('canvas')
-    glowCanvas.width = 64
-    glowCanvas.height = 64
-    const glowCtx = glowCanvas.getContext('2d')
-    if (glowCtx) {
-      const gradient = glowCtx.createRadialGradient(32, 32, 0, 32, 32, 32)
-      gradient.addColorStop(0, 'rgba(255,255,255,1)')
-      gradient.addColorStop(0.35, 'rgba(255,255,255,0.7)')
-      gradient.addColorStop(1, 'rgba(255,255,255,0)')
-      glowCtx.fillStyle = gradient
-      glowCtx.fillRect(0, 0, 64, 64)
-    }
-    const glowTexture = new THREE.CanvasTexture(glowCanvas)
-    glowTexture.needsUpdate = true
-
-    // Starfield
-    const starCount = compact ? 700 : 1400
-    const starPositions = new Float32Array(starCount * 3)
-    for (let index = 0; index < starCount; index += 1) {
-      const radius = 24 + Math.random() * 80
-      const theta = Math.random() * Math.PI * 2
-      const phi = Math.acos(2 * Math.random() - 1)
-      starPositions[index * 3] = radius * Math.sin(phi) * Math.cos(theta)
-      starPositions[index * 3 + 1] = radius * Math.cos(phi) * 0.5 + 10
-      starPositions[index * 3 + 2] = radius * Math.sin(phi) * Math.sin(theta)
-    }
-    const starGeometry = new THREE.BufferGeometry()
-    starGeometry.setAttribute(
-      'position',
-      new THREE.BufferAttribute(starPositions, 3)
-    )
-    const starMaterial = new THREE.PointsMaterial({
-      size: compact ? 0.3 : 0.38,
-      map: glowTexture,
-      transparent: true,
-      depthWrite: false,
-      blending: THREE.AdditiveBlending,
-      color: '#b9c6d8',
-      opacity: 0.7,
-    })
-    const stars = new THREE.Points(starGeometry, starMaterial)
-    scene.add(stars)
-
-    scene.add(new THREE.AmbientLight('#66707d', 1.1))
-    const keyLight = new THREE.DirectionalLight('#ffffff', 1.4)
-    keyLight.position.set(8, 16, 12)
+    scene.add(new THREE.AmbientLight('#77808c', 1.2))
+    const keyLight = new THREE.DirectionalLight('#ffffff', 1.6)
+    keyLight.position.set(12, 24, 16)
     scene.add(keyLight)
+    const rimLight = new THREE.DirectionalLight('#00FF00', 0.8)
+    rimLight.position.set(-16, 10, -12)
+    scene.add(rimLight)
 
     const maxCount = Math.max(
       1,
       ...heroWeeks.flat().map((day) => day.count),
       ...(friendWeeks ? friendWeeks.flat().map((day) => day.count) : [])
     )
+    const columns = heroWeeks.length
+    const centerX = (columns - 1) / 2
+    const friendOffsetZ = friendHero ? -10.5 : 0
 
-    const weekStep = 0.6
-    const zFor = (week: number) =>
-      (week - (heroWeeks.length - 1) / 2) * weekStep
-    const terrainHeight = 5
-
-    const buildTerrain = (
+    const buildGraph = (
       weeks: ContributionWeek[],
-      offsetX: number,
+      offsetZ: number,
       friend: boolean
     ) => {
-      const group = new THREE.Group()
-      group.position.x = offsetX
-      scene.add(group)
+      const plinthGeometry = new THREE.BoxGeometry(columns + 2, 0.4, 9)
+      const plinthMaterial = new THREE.MeshStandardMaterial({
+        color: '#0d1117',
+        roughness: 0.88,
+        metalness: 0.12,
+      })
+      const plinth = new THREE.Mesh(plinthGeometry, plinthMaterial)
+      plinth.position.set(0, -0.2, offsetZ)
+      scene.add(plinth)
 
-      const geometry = new THREE.CylinderGeometry(0.17, 0.21, 1, 6)
-      const material = new THREE.MeshStandardMaterial({
-        roughness: 0.35,
-        metalness: 0.35,
+      const gridPositions: number[] = []
+      for (let week = 0; week <= columns; week += 1) {
+        const x = week - centerX - 0.5
+        gridPositions.push(x, 0.02, offsetZ - 4.5, x, 0.02, offsetZ + 4.5)
+      }
+      for (let day = 0; day <= 7; day += 1) {
+        const z = day - 3.5 + offsetZ
+        gridPositions.push(-centerX - 0.5, 0.02, z, centerX + 0.5, 0.02, z)
+      }
+      const gridGeometry = new THREE.BufferGeometry()
+      gridGeometry.setAttribute(
+        'position',
+        new THREE.Float32BufferAttribute(gridPositions, 3)
+      )
+      const gridMaterial = new THREE.LineBasicMaterial({
+        color: '#1f2937',
+        transparent: true,
+        opacity: 0.65,
+      })
+      scene.add(new THREE.LineSegments(gridGeometry, gridMaterial))
+
+      const barGeometry = new THREE.BoxGeometry(0.72, 1, 0.72)
+      const barMaterial = new THREE.MeshStandardMaterial({
+        roughness: 0.42,
+        metalness: 0.28,
+        emissive: '#00FF00',
+        emissiveIntensity: 0.12,
       })
       const mesh = new THREE.InstancedMesh(
-        geometry,
-        material,
+        barGeometry,
+        barMaterial,
         weeks.length * 7
       )
       const matrix = new THREE.Matrix4()
-      const baseColors: THREE.Color[] = []
-      const tops: THREE.Vector3[] = []
       const position = new THREE.Vector3()
       const scale = new THREE.Vector3()
+      const baseColors: THREE.Color[] = []
+      const heights: number[] = []
 
       weeks.forEach((week, weekIndex) => {
         week.forEach((day, dayIndex) => {
-          const progress = weekIndex / Math.max(1, weeks.length - 1)
-          const x =
-            (dayIndex - 3) * 0.55 +
-            Math.sin(progress * Math.PI * 1.5) * 6
-          const z = zFor(weekIndex)
-          const yBase = progress * terrainHeight
-          const normalized = day.count / maxCount
+          const index = weekIndex * 7 + dayIndex
           const height =
-            day.level === 0 ? 0.25 : 0.35 + normalized * 3.2
-          position.set(x, yBase + height / 2, z)
+            day.level === 0 ? 0.18 : 0.35 + (day.count / maxCount) * 3.85
+          heights.push(height)
+          position.set(weekIndex - centerX, height / 2, dayIndex - 3 + offsetZ)
           scale.set(1, height, 1)
           matrix.compose(position, new THREE.Quaternion(), scale)
-          const instance = weekIndex * 7 + dayIndex
-          mesh.setMatrixAt(instance, matrix)
-          const color = pillarColor(day.level, friend)
+          mesh.setMatrixAt(index, matrix)
+          const color = new THREE.Color(LEVEL_COLORS[day.level] ?? LEVEL_COLORS[0])
           baseColors.push(color)
-          mesh.setColorAt(instance, color)
-          tops.push(new THREE.Vector3(x, yBase + height + 0.1, z))
+          mesh.setColorAt(index, color)
         })
       })
       mesh.instanceMatrix.needsUpdate = true
       if (mesh.instanceColor) mesh.instanceColor.needsUpdate = true
-      group.add(mesh)
+      scene.add(mesh)
 
-      // Wayfinder ribbon through each week's peak
-      const peakPoints: THREE.Vector3[] = []
-      weeks.forEach((week, weekIndex) => {
-        let best = week[0]
-        week.forEach((day) => {
-          if (day.count > best.count) best = day
-        })
-        const progress = weekIndex / Math.max(1, weeks.length - 1)
-        const x = (week.indexOf(best) - 3) * 0.55 + Math.sin(progress * Math.PI * 1.5) * 6
-        peakPoints.push(
-          new THREE.Vector3(x, progress * terrainHeight + 0.5 + best.level * 0.35, zFor(weekIndex))
-        )
-      })
-      const ribbonCurve = new THREE.CatmullRomCurve3(peakPoints)
-      const ribbonGeometry = new THREE.TubeGeometry(ribbonCurve, 180, 0.045, 6, false)
-      const ribbonMaterial = new THREE.MeshBasicMaterial({
-        color: friend ? '#00E5FF' : '#00FF00',
-        transparent: true,
-        opacity: 0.85,
-        blending: THREE.AdditiveBlending,
-        depthWrite: false,
-      })
-      group.add(new THREE.Mesh(ribbonGeometry, ribbonMaterial))
+      const nameplate = makeTextSprite(
+        `@${friend && friendHero ? friendHero.username : hero.username}`,
+        friend ? '#00E5FF' : '#00FF00',
+        friend ? 4.4 : 4.8
+      )
+      nameplate.position.set(-centerX + 4, 5.3, offsetZ)
+      scene.add(nameplate)
 
-      // Longest streak bridge
-      const streak = longestStreakCell(weeks)
-      if (streak.length > 2) {
-        const points: THREE.Vector3[] = []
-        for (let step = 0; step < streak.length; step += 4) {
-          const cellIndex = streak.startIndex + step
-          const point = tops[cellIndex]
-          if (point) points.push(new THREE.Vector3(point.x, point.y + 0.35, point.z))
-        }
-        if (points.length > 1) {
-          const streakCurve = new THREE.CatmullRomCurve3(points)
-          const streakGeometry = new THREE.TubeGeometry(streakCurve, 80, 0.06, 6, false)
-          const streakMaterial = new THREE.MeshBasicMaterial({
-            color: '#00E5FF',
-            transparent: true,
-            opacity: 0.9,
-            blending: THREE.AdditiveBlending,
-            depthWrite: false,
-          })
-          group.add(new THREE.Mesh(streakGeometry, streakMaterial))
-          const streakLight = new THREE.PointLight('#00E5FF', 3, 12, 2)
-          streakLight.position.copy(points[Math.floor(points.length / 2)])
-          group.add(streakLight)
-        }
-      }
-
-      // Monthly diamond beacons
-      const beaconGeometry = new THREE.OctahedronGeometry(0.16, 0)
-      const beaconMaterial = new THREE.MeshBasicMaterial({
-        color: friend ? '#00E5FF' : '#00FF00',
-        transparent: true,
-        opacity: 0.8,
-      })
-      const beacons = new THREE.InstancedMesh(beaconGeometry, beaconMaterial, 12)
-      for (let month = 0; month < 12; month += 1) {
-        const [start, end] = monthRange(weeks, month)
-        let peakIndex = start * 7
-        let peakCount = -1
-        for (let week = start; week <= end; week += 1) {
-          for (let day = 0; day < 7; day += 1) {
-            const count = weeks[week]?.[day]?.count ?? 0
-            if (count > peakCount) {
-              peakCount = count
-              peakIndex = week * 7 + day
-            }
-          }
-        }
-        const top = tops[peakIndex] ?? new THREE.Vector3(0, 0, 0)
-        matrix.makeTranslation(top.x, top.y + 1.1, top.z)
-        beacons.setMatrixAt(month, matrix)
-      }
-      beacons.instanceMatrix.needsUpdate = true
-      group.add(beacons)
-
-      return { group, mesh, baseColors, tops }
+      return { mesh, baseColors, heights, offsetZ }
     }
 
-    const heroTerrain = buildTerrain(
-      heroWeeks,
-      friendHero ? -9.5 : 0,
-      false
-    )
-    const friendTerrain = friendHero
-      ? buildTerrain(friendWeeks ?? fallbackWeeks(friendHero), 9.5, true)
+    const heroGraph = buildGraph(heroWeeks, 0, false)
+    const friendGraph = friendHero
+      ? buildGraph(friendWeeks ?? fallbackWeeks(friendHero), friendOffsetZ, true)
       : null
 
-    // Horizon portal
-    const portalZ = zFor(heroWeeks.length - 1) + 4
-    const portal = new THREE.Group()
-    portal.position.set(0, terrainHeight + 2.4, portalZ)
-    scene.add(portal)
-
-    const portalRings: THREE.Mesh[] = []
-    for (let index = 0; index < 3; index += 1) {
-      const ringGeometry = new THREE.TorusGeometry(1.15 + index * 0.42, 0.03, 8, 96)
-      const ringMaterial = new THREE.MeshBasicMaterial({
-        color: index === 1 ? '#00E5FF' : '#00FF00',
-        transparent: true,
-        opacity: 0.7,
-        blending: THREE.AdditiveBlending,
-        depthWrite: false,
-      })
-      const ring = new THREE.Mesh(ringGeometry, ringMaterial)
-      ring.rotation.x = Math.PI / 2 + index * 0.35
-      portal.add(ring)
-      portalRings.push(ring)
+    // Month labels along the front plinth edge
+    for (let month = 0; month < 12; month += 1) {
+      const [start] = monthRange(heroWeeks, month)
+      const label = makeTextSprite(
+        MONTHS_SHORT[month],
+        '#9ca3af',
+        2.1
+      )
+      label.position.set(start - centerX, 0.35, 4.7)
+      scene.add(label)
     }
-    const crystalGeometry = new THREE.OctahedronGeometry(0.55, 0)
-    const crystalMaterial = new THREE.MeshBasicMaterial({
+
+    // Day-of-week labels along the left edge
+    ;[
+      { day: 1, label: 'Mon' },
+      { day: 3, label: 'Wed' },
+      { day: 5, label: 'Fri' },
+    ].forEach((entry) => {
+      const label = makeTextSprite(entry.label, '#9ca3af', 1.5)
+      label.position.set(-centerX - 1.6, 0.35, entry.day - 3)
+      scene.add(label)
+    })
+
+    const hoverGeometry = new THREE.EdgesGeometry(
+      new THREE.BoxGeometry(0.8, 1, 0.8)
+    )
+    const hoverMaterial = new THREE.LineBasicMaterial({
       color: '#00FF00',
       transparent: true,
-      opacity: 0.9,
+      opacity: 0.95,
     })
-    const crystal = new THREE.Mesh(crystalGeometry, crystalMaterial)
-    portal.add(crystal)
-    const portalGlow = new THREE.Sprite(
-      new THREE.SpriteMaterial({
-        map: glowTexture,
-        color: '#00FF00',
-        transparent: true,
-        opacity: 0.8,
-        blending: THREE.AdditiveBlending,
-        depthWrite: false,
-      })
+    const hoverBox = new THREE.LineSegments(hoverGeometry, hoverMaterial)
+    hoverBox.visible = false
+    scene.add(hoverBox)
+
+    const monthLight = new THREE.PointLight('#00FF00', 0, 16, 2)
+    scene.add(monthLight)
+
+    const isNarrow = window.innerWidth < 768
+    const overviewLook = new THREE.Vector3(0, 1.6, friendHero ? -5 : 0)
+    const baseRadius = friendHero ? 54 : 44
+    const overviewRadius = Math.min(
+      68,
+      baseRadius * Math.max(1, isNarrow ? 768 / window.innerWidth : 1)
     )
-    portalGlow.scale.setScalar(5)
-    portal.add(portalGlow)
-    const portalLight = new THREE.PointLight('#00FF00', 8, 30, 2)
-    portal.add(portalLight)
 
-    // Highlight ring
-    const highlightGeometry = new THREE.TorusGeometry(1.1, 0.04, 8, 96)
-    const highlightMaterial = new THREE.MeshBasicMaterial({
-      color: '#ffffff',
-      transparent: true,
-      opacity: 0.85,
-      blending: THREE.AdditiveBlending,
-      depthWrite: false,
-    })
-    const highlightRing = new THREE.Mesh(highlightGeometry, highlightMaterial)
-    highlightRing.rotation.x = Math.PI / 2
-    highlightRing.visible = false
-    scene.add(highlightRing)
-
-    const cameraState = {
-      theta: 0.55,
-      phi: 1.02,
-      radius: friendHero ? 36 : compact ? 26 : 24,
-      targetTheta: 0.55,
-      targetPhi: 1.02,
-      targetRadius: friendHero ? 36 : compact ? 26 : 24,
-      look: new THREE.Vector3(0, 2.5, 0),
-      targetLook: new THREE.Vector3(0, 2.5, 0),
+    const controls = new OrbitControls(camera, renderer.domElement)
+    controls.enableDamping = true
+    controls.dampingFactor = 0.06
+    controls.enablePan = true
+    controls.enableZoom = true
+    controls.screenSpacePanning = true
+    controls.touches = {
+      ONE: THREE.TOUCH.ROTATE,
+      TWO: THREE.TOUCH.DOLLY_PAN,
     }
+    controls.minDistance = 8
+    controls.maxDistance = 68
+    controls.maxPolarAngle = Math.PI * 0.47
+    controls.rotateSpeed = 0.8
+    controls.zoomSpeed = 0.9
+    controls.panSpeed = 0.8
+    controls.autoRotateSpeed = 0.4
+    controls.target.copy(overviewLook)
 
-    const applyHighlight = (month: number | null) => {
-      const [start, end] = month === null ? [0, -1] : monthRange(heroWeeks, month)
-      heroTerrain.baseColors.forEach((color, index) => {
-        const week = Math.floor(index / 7)
-        const active = month !== null && week >= start && week <= end
-        heroTerrain.mesh.setColorAt(index, active ? new THREE.Color('#ffffff') : color)
-      })
-      if (heroTerrain.mesh.instanceColor) {
-        heroTerrain.mesh.instanceColor.needsUpdate = true
+    const placeCamera = (
+      look: THREE.Vector3,
+      radius: number,
+      theta: number,
+      phi: number
+    ) => {
+      camera.position.set(
+        look.x + radius * Math.sin(phi) * Math.cos(theta),
+        look.y + radius * Math.cos(phi),
+        look.z + radius * Math.sin(phi) * Math.sin(theta)
+      )
+      controls.target.copy(look)
+      controls.update()
+    }
+    placeCamera(overviewLook, overviewRadius, 0.55, 1.05)
+
+    let lastInteraction = performance.now() - 3000
+    controls.autoRotate = true
+
+    const flightRef: {
+      current: null | {
+        fromTarget: THREE.Vector3
+        fromPosition: THREE.Vector3
+        toTarget: THREE.Vector3
+        toPosition: THREE.Vector3
+        started: number
+      }
+    } = { current: null }
+
+    const flyTo = (
+      look: THREE.Vector3,
+      radius: number,
+      theta: number,
+      phi: number
+    ) => {
+      const position = new THREE.Vector3(
+        look.x + radius * Math.sin(phi) * Math.cos(theta),
+        look.y + radius * Math.cos(phi),
+        look.z + radius * Math.sin(phi) * Math.sin(theta)
+      )
+      controls.autoRotate = false
+      lastInteraction = performance.now()
+      flightRef.current = {
+        fromTarget: controls.target.clone(),
+        fromPosition: camera.position.clone(),
+        toTarget: look.clone(),
+        toPosition: position,
+        started: performance.now(),
       }
     }
 
-    const selectMonth = (index: number) => {
-      if (index >= 12) {
-        cameraState.targetLook.set(0, terrainHeight + 2, portalZ)
-        cameraState.targetRadius = 12
-        cameraState.targetTheta = 0.5
-        cameraState.targetPhi = 1.05
-        applyHighlight(null)
-        highlightRing.visible = false
-        return
-      }
-      const [start, end] = monthRange(heroWeeks, index)
-      let peak = { count: -1, top: new THREE.Vector3() }
-      for (let week = start; week <= end; week += 1) {
-        for (let day = 0; day < 7; day += 1) {
-          const count = heroWeeks[week]?.[day]?.count ?? 0
-          if (count > peak.count) {
-            peak = { count, top: heroTerrain.tops[week * 7 + day] ?? new THREE.Vector3() }
-          }
+    const applyMonthHighlight = (month: number | null) => {
+      const paint = (
+        graph: typeof heroGraph,
+        weeks: ContributionWeek[]
+      ) => {
+        const [start, end] =
+          month === null ? [0, -1] : monthRange(weeks, month)
+        graph.baseColors.forEach((color, index) => {
+          const week = Math.floor(index / 7)
+          const active = month !== null && week >= start && week <= end
+          graph.mesh.setColorAt(
+            index,
+            active ? new THREE.Color('#ffffff') : color
+          )
+        })
+        if (graph.mesh.instanceColor) {
+          graph.mesh.instanceColor.needsUpdate = true
         }
       }
-      cameraState.targetLook.copy(peak.top)
-      cameraState.targetRadius = 9
-      cameraState.targetTheta = Math.atan2(peak.top.z, peak.top.x) + 0.8
-      cameraState.targetPhi = 1.0
-      applyHighlight(index)
-      highlightRing.position.copy(peak.top)
-      highlightRing.position.y += 0.3
-      highlightRing.visible = true
+      paint(heroGraph, heroWeeks)
+      if (friendGraph && friendWeeks) paint(friendGraph, friendWeeks)
     }
 
-    // Pointer orbit + pinch zoom
-    const pointers = new Map<number, { x: number; y: number }>()
-    let dragging = false
-    let moved = 0
-    let lastX = 0
-    let lastY = 0
-    let pinchDistance = 0
-    let lastInteraction = performance.now()
+    const selectMonth = (month: number | null) => {
+      if (month === null) {
+        flyTo(overviewLook, overviewRadius, 0.55, 1.05)
+        applyMonthHighlight(null)
+        monthLight.userData.active = false
+        monthLight.intensity = 0
+        return
+      }
+      const [start, end] = monthRange(heroWeeks, month)
+      const xCenter = (start + end) / 2 - centerX
+      const look = new THREE.Vector3(xCenter, 1.6, friendHero ? -5 : 0)
+      flyTo(look, isNarrow ? 20 : 16, 0.55, 1.02)
+      applyMonthHighlight(month)
+      monthLight.position.set(xCenter, 4, 0)
+      monthLight.userData.active = true
+      monthLight.intensity = 6
+    }
+
+    // Distinguish taps from orbits and multi-touch gestures
+    const activePointers = new Map<
+      number,
+      { x: number; y: number; moved: number }
+    >()
+    let multiTouch = false
     const raycaster = new THREE.Raycaster()
     const pointer = new THREE.Vector2()
 
-    const onPointerDown = (event: PointerEvent) => {
-      pointers.set(event.pointerId, { x: event.clientX, y: event.clientY })
-      renderer.domElement.setPointerCapture(event.pointerId)
-      if (pointers.size === 1) {
-        dragging = true
-        moved = 0
-        lastX = event.clientX
-        lastY = event.clientY
-      } else if (pointers.size === 2) {
-        const values = Array.from(pointers.values())
-        pinchDistance = Math.hypot(values[0].x - values[1].x, values[0].y - values[1].y)
-        dragging = false
+    const graphTargets: THREE.Object3D[] = friendGraph
+      ? [heroGraph.mesh, friendGraph.mesh]
+      : [heroGraph.mesh]
+
+    const inspectAt = (clientX: number, clientY: number) => {
+      const rect = renderer.domElement.getBoundingClientRect()
+      pointer.x = ((clientX - rect.left) / rect.width) * 2 - 1
+      pointer.y = -((clientY - rect.top) / rect.height) * 2 + 1
+      raycaster.setFromCamera(pointer, camera)
+      const hits = raycaster.intersectObjects(graphTargets, false)
+      if (hits.length === 0) {
+        hoverBox.visible = false
+        renderer.domElement.style.cursor = 'grab'
+        return null
       }
-      lastInteraction = performance.now()
+      const hit = hits[0]
+      const instance = hit.instanceId ?? 0
+      const isFriend = Boolean(friendGraph && hit.object === friendGraph.mesh)
+      const weeks = isFriend && friendWeeks ? friendWeeks : heroWeeks
+      const subject = isFriend && friendHero ? friendHero : hero
+      const weekIndex = Math.floor(instance / 7)
+      const dayIndex = instance % 7
+      const day = weeks[weekIndex]?.[dayIndex]
+      if (!day) return null
+      const graph = isFriend && friendGraph ? friendGraph : heroGraph
+      const height = graph.heights[instance] ?? 0.2
+      hoverBox.position.set(
+        weekIndex - centerX,
+        height / 2,
+        dayIndex - 3 + graph.offsetZ
+      )
+      hoverBox.scale.set(1, height, 1)
+      hoverBox.visible = true
+      renderer.domElement.style.cursor = 'pointer'
+      return {
+        owner: subject.username,
+        date: day.date,
+        count: day.count,
+        level: day.level,
+        x: clientX - rect.left,
+        y: clientY - rect.top,
+      }
+    }
+
+    const onPointerDown = (event: PointerEvent) => {
+      activePointers.set(event.pointerId, {
+        x: event.clientX,
+        y: event.clientY,
+        moved: 0,
+      })
+      if (activePointers.size >= 2) multiTouch = true
     }
 
     const onPointerMove = (event: PointerEvent) => {
-      if (pointers.has(event.pointerId)) {
-        pointers.set(event.pointerId, { x: event.clientX, y: event.clientY })
-      }
-      if (pointers.size === 2) {
-        const values = Array.from(pointers.values())
-        const distance = Math.hypot(values[0].x - values[1].x, values[0].y - values[1].y)
-        cameraState.targetRadius = Math.max(
-          6,
-          Math.min(48, cameraState.targetRadius - (distance - pinchDistance) * 0.05)
+      const entry = activePointers.get(event.pointerId)
+      if (entry) {
+        entry.moved += Math.hypot(
+          event.clientX - entry.x,
+          event.clientY - entry.y
         )
-        pinchDistance = distance
-        lastInteraction = performance.now()
-        return
+        entry.x = event.clientX
+        entry.y = event.clientY
       }
-      if (!dragging) return
-      const dx = event.clientX - lastX
-      const dy = event.clientY - lastY
-      lastX = event.clientX
-      lastY = event.clientY
-      moved += Math.abs(dx) + Math.abs(dy)
-      cameraState.targetTheta -= dx * 0.006
-      cameraState.targetPhi = Math.max(
-        0.16,
-        Math.min(Math.PI - 0.16, cameraState.targetPhi - dy * 0.005)
-      )
-      lastInteraction = performance.now()
+      if (event.pointerType === 'mouse' && event.buttons === 0) {
+        setHovered(inspectAt(event.clientX, event.clientY))
+      }
     }
 
     const onPointerUp = (event: PointerEvent) => {
-      pointers.delete(event.pointerId)
-      renderer.domElement.releasePointerCapture?.(event.pointerId)
-      if (pointers.size > 0) return
-      dragging = false
-      if (moved > 8) return
-      const rect = renderer.domElement.getBoundingClientRect()
-      pointer.x = ((event.clientX - rect.left) / rect.width) * 2 - 1
-      pointer.y = -((event.clientY - rect.top) / rect.height) * 2 + 1
-      raycaster.setFromCamera(pointer, camera)
-      const targets: THREE.Object3D[] = friendTerrain
-        ? [heroTerrain.mesh, friendTerrain.mesh]
-        : [heroTerrain.mesh]
-      const hits = raycaster.intersectObjects(targets, false)
-      if (hits.length === 0) return
-      const instance = hits[0].instanceId ?? 0
-      const month = Math.min(11, Math.floor((Math.floor(instance / 7) / heroWeeks.length) * 12))
-      setActiveIndex(month)
-      selectMonth(month)
+      const entry = activePointers.get(event.pointerId)
+      activePointers.delete(event.pointerId)
+      if (!entry) return
+      if (activePointers.size === 0) {
+        if (!multiTouch && entry.moved < 8) {
+          const info = inspectAt(event.clientX, event.clientY)
+          if (info) {
+            setInspected(info)
+            setHovered(null)
+          }
+        }
+        multiTouch = false
+      }
     }
 
-    const onWheel = (event: WheelEvent) => {
-      event.preventDefault()
-      cameraState.targetRadius = Math.max(
-        6,
-        Math.min(48, cameraState.targetRadius + event.deltaY * 0.012)
-      )
-      lastInteraction = performance.now()
+    const onPointerLeave = () => {
+      setHovered(null)
+      hoverBox.visible = false
+      renderer.domElement.style.cursor = 'grab'
     }
 
     renderer.domElement.addEventListener('pointerdown', onPointerDown)
     renderer.domElement.addEventListener('pointermove', onPointerMove)
     renderer.domElement.addEventListener('pointerup', onPointerUp)
     renderer.domElement.addEventListener('pointercancel', onPointerUp)
-    renderer.domElement.addEventListener('wheel', onWheel, { passive: false })
+    renderer.domElement.addEventListener('pointerleave', onPointerLeave)
 
-    // Ignition shockwave
-    let shockwave: THREE.Mesh | null = null
-    let shockStarted = 0
-    const ignite = async () => {
-      if (shockwave) return
-      const shockGeometry = new THREE.RingGeometry(0.3, 0.45, 96)
-      const shockMaterial = new THREE.MeshBasicMaterial({
-        color: '#00FF00',
-        transparent: true,
-        opacity: 0.9,
-        side: THREE.DoubleSide,
-        blending: THREE.AdditiveBlending,
-        depthWrite: false,
-      })
-      shockwave = new THREE.Mesh(shockGeometry, shockMaterial)
-      shockwave.rotation.x = -Math.PI / 2
-      shockwave.position.set(0, 1.2, portalZ)
-      scene.add(shockwave)
-      shockStarted = performance.now()
-      try {
-        const res = await fetch('/api/quest', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ username: hero.username }),
-        })
-        if (res.ok) {
-          setIgnited(true)
-          questCallbackRef.current?.()
-        }
-      } catch {
-        // Keep the visual celebration even if the pledge cannot be saved.
-      }
+    const onControlStart = () => {
+      controls.autoRotate = false
+      flightRef.current = null
+      lastInteraction = performance.now()
+      setShowHint(false)
     }
+    const onControlEnd = () => {
+      lastInteraction = performance.now()
+    }
+    controls.addEventListener('start', onControlStart)
+    controls.addEventListener('end', onControlEnd)
 
-    apiRef.current = { select: selectMonth, ignite: () => void ignite() }
+    apiRef.current = {
+      select: selectMonth,
+      clear: () => {
+        hoverBox.visible = false
+        renderer.domElement.style.cursor = 'grab'
+      },
+    }
 
     const resize = () => {
       const width = container.clientWidth
@@ -710,51 +679,31 @@ export function QuestRealm3D({
       const elapsed = clock.getElapsedTime()
       const now = performance.now()
 
-      stars.rotation.y = elapsed * 0.006
-      portalRings.forEach((ring, index) => {
-        ring.rotation.z = elapsed * (0.25 + index * 0.08)
-        ring.rotation.y = elapsed * 0.15 + index * 0.6
-      })
-      crystal.rotation.y = elapsed * 0.8
-      crystal.position.y = Math.sin(elapsed * 1.8) * 0.18
-      portalGlow.scale.setScalar(4.6 + Math.sin(elapsed * 2.1) * 0.5)
-      highlightRing.scale.setScalar(1 + Math.sin(elapsed * 4) * 0.12)
-
-      if (shockwave) {
-        const age = (now - shockStarted) / 1600
-        const progress = Math.min(1, age)
-        shockwave.position.z = portalZ - progress * (portalZ - zFor(0))
-        shockwave.scale.setScalar(1 + progress * 10)
-        const material = shockwave.material as THREE.MeshBasicMaterial
-        material.opacity = Math.max(0, 0.9 * (1 - progress))
-        if (progress >= 1) {
-          scene.remove(shockwave)
-          shockwave.geometry.dispose()
-          material.dispose()
-          shockwave = null
-        }
+      const flight = flightRef.current
+      if (flight) {
+        const progress = Math.min(1, (now - flight.started) / 900)
+        const ease = 1 - Math.pow(1 - progress, 3)
+        controls.target.lerpVectors(
+          flight.fromTarget,
+          flight.toTarget,
+          ease
+        )
+        camera.position.lerpVectors(
+          flight.fromPosition,
+          flight.toPosition,
+          ease
+        )
+        if (progress >= 1) flightRef.current = null
       }
+      if (!flight && now - lastInteraction > 2600) controls.autoRotate = true
+      controls.update()
 
-      if (!dragging && pointers.size === 0 && now - lastInteraction > 2400) {
-        cameraState.targetTheta += 0.001
+      hoverBox.material.opacity = 0.7 + Math.sin(elapsed * 6) * 0.25
+      if (monthLight.userData.active) {
+        monthLight.intensity = 5 + Math.sin(elapsed * 3) * 2
+      } else {
+        monthLight.intensity = 0
       }
-      cameraState.theta += (cameraState.targetTheta - cameraState.theta) * 0.075
-      cameraState.phi += (cameraState.targetPhi - cameraState.phi) * 0.075
-      cameraState.radius +=
-        (cameraState.targetRadius - cameraState.radius) * 0.075
-      cameraState.look.lerp(cameraState.targetLook, 0.075)
-      camera.position.set(
-        cameraState.look.x +
-          cameraState.radius *
-            Math.sin(cameraState.phi) *
-            Math.cos(cameraState.theta),
-        cameraState.look.y + cameraState.radius * Math.cos(cameraState.phi),
-        cameraState.look.z +
-          cameraState.radius *
-            Math.sin(cameraState.phi) *
-            Math.sin(cameraState.theta)
-      )
-      camera.lookAt(cameraState.look)
 
       renderer.render(scene, camera)
     }
@@ -767,9 +716,11 @@ export function QuestRealm3D({
       renderer.domElement.removeEventListener('pointermove', onPointerMove)
       renderer.domElement.removeEventListener('pointerup', onPointerUp)
       renderer.domElement.removeEventListener('pointercancel', onPointerUp)
-      renderer.domElement.removeEventListener('wheel', onWheel)
+      renderer.domElement.removeEventListener('pointerleave', onPointerLeave)
+      controls.removeEventListener('start', onControlStart)
+      controls.removeEventListener('end', onControlEnd)
+      controls.dispose()
       apiRef.current = null
-      glowTexture.dispose()
       disposeObject(scene)
       renderer.dispose()
       renderer.forceContextLoss()
@@ -779,140 +730,250 @@ export function QuestRealm3D({
     }
   }, [hero, friendHero, compact])
 
+  const hoveredYear = hovered
+    ? new Date(`${hovered.date}T00:00:00Z`).getUTCFullYear()
+    : null
+
   return (
     <div
-      className={`relative h-full w-full overflow-hidden bg-[#070709] ${
+      className={`relative h-full w-full select-none overflow-hidden bg-[#070709] ${
         fullScreen ? '' : 'rounded-3xl border border-white/10'
       }`}
     >
-      <div ref={containerRef} className="absolute inset-0" />
+      <div
+        ref={containerRef}
+        className="absolute inset-0 touch-none"
+        style={{ touchAction: 'none' }}
+      />
 
       {failed && (
         <div className="absolute inset-0 flex items-center justify-center px-6 text-center">
           <div>
             <div className="font-display text-lg font-extrabold text-white">
-              2026 Quest Realm
+              2026 Quest Graph
             </div>
             <div className="mt-2 font-mono text-[10px] uppercase tracking-wider text-zinc-300">
-              The constellation is resting. Try a newer viewport.
+              This viewport cannot open the realm. Try a newer browser.
             </div>
           </div>
         </div>
       )}
 
-      <div className="pointer-events-none absolute inset-x-0 top-0 z-10 flex items-start justify-between p-3 sm:p-4">
-        <div className="pointer-events-auto">
-          <div className="font-mono text-[8px] font-bold uppercase tracking-[0.28em] text-[#00FF00]">
-            2026 Quest Realm
-          </div>
-          <div className="mt-1 flex flex-wrap items-center">
-            <span className="mr-2 rounded-full border border-[#00FF00]/40 bg-black/50 px-2.5 py-1 font-mono text-[9px] font-bold text-[#00FF00] backdrop-blur">
-              @{hero.username}
+      {/* Top bar */}
+      <div className="absolute inset-x-0 top-0 z-10 flex items-center justify-between px-4 pt-4">
+        <div className="flex min-w-0 items-center">
+          <span className="mr-2 truncate rounded-full border border-[#00FF00]/40 bg-black/55 px-2.5 py-1 font-mono text-[9px] font-bold text-[#00FF00] backdrop-blur">
+            @{hero.username}
+          </span>
+          {onSwitchUser && (
+            <button
+              type="button"
+              onClick={onSwitchUser}
+              className="mr-2 rounded-full border border-white/20 bg-black/55 px-2.5 py-1 font-mono text-[8px] font-bold uppercase text-zinc-200 backdrop-blur hover:border-[#00FF00] hover:text-white"
+            >
+              Switch user
+            </button>
+          )}
+          {friendHero && (
+            <span className="hidden truncate rounded-full border border-[#00E5FF]/40 bg-black/55 px-2.5 py-1 font-mono text-[9px] font-bold text-[#00E5FF] backdrop-blur min-[420px]:inline">
+              vs @{friendHero.username}
             </span>
-            {friendHero && (
-              <span className="rounded-full border border-[#00E5FF]/40 bg-black/50 px-2.5 py-1 font-mono text-[9px] font-bold text-[#00E5FF] backdrop-blur">
-                vs @{friendHero.username}
-              </span>
-            )}
-          </div>
+          )}
         </div>
-        {fullScreen && onClose && (
-          <button
-            type="button"
-            onClick={onClose}
-            aria-label="Close 3D realm"
-            className="pointer-events-auto flex h-8 w-8 items-center justify-center rounded-full border border-white/20 bg-black/50 text-white backdrop-blur hover:border-[#ff3898]"
-          >
-            ✕
-          </button>
+        <div className="flex items-center">
+          <div className="mr-2 hidden items-center rounded-full border border-white/15 bg-black/55 px-3 py-1.5 backdrop-blur min-[400px]:flex">
+            <span className="mr-2 font-mono text-[8px] uppercase text-zinc-300">
+              Less
+            </span>
+            {LEVEL_COLORS.map((color) => (
+              <span
+                key={color}
+                className="mr-1 h-2.5 w-2.5 rounded-[2px] last:mr-0"
+                style={{ backgroundColor: color }}
+              />
+            ))}
+            <span className="ml-2 font-mono text-[8px] uppercase text-zinc-300">
+              More
+            </span>
+          </div>
+          {fullScreen && onClose && (
+            <button
+              type="button"
+              onClick={onClose}
+              aria-label="Close 3D realm"
+              className="flex min-h-[40px] min-w-[40px] items-center justify-center rounded-full border border-white/20 bg-black/55 text-white backdrop-blur hover:border-[#ff3898]"
+            >
+              ✕
+            </button>
+          )}
+        </div>
+      </div>
+
+      {/* Totals */}
+      <div className="pointer-events-none absolute right-4 top-16 z-10 text-right">
+        <div className="inline-block rounded-full border border-white/15 bg-black/55 px-3 py-1.5 font-mono text-[9px] font-bold text-white backdrop-blur">
+          {hero.commits_2026.toLocaleString()} contributions in 2026
+        </div>
+        {friendHero && (
+          <div className="mt-2 inline-block rounded-full border border-[#00E5FF]/40 bg-black/55 px-3 py-1.5 font-mono text-[9px] font-bold text-[#00E5FF] backdrop-blur">
+            @{friendHero.username}:{' '}
+            {friendHero.commits_2026.toLocaleString()}
+          </div>
         )}
       </div>
 
-      <div
-        className={`pointer-events-none absolute left-3 z-10 max-w-[80%] ${
-          compact ? 'bottom-3' : 'bottom-28 sm:bottom-32'
-        }`}
-      >
-        <div className="rounded-2xl border border-white/15 bg-black/60 p-3 shadow-[0_16px_50px_rgba(0,0,0,0.55)] backdrop-blur-md">
-          <div className="font-mono text-[8px] font-bold uppercase tracking-[0.22em] text-[#00FF00]">
-            {chapter.label}
+      {/* Touch hint */}
+      {isTouchDevice && showHint && (
+        <div className="pointer-events-none absolute left-1/2 top-28 z-10 w-[92%] max-w-md -translate-x-1/2 text-center">
+          <div className="inline-block rounded-full border border-white/15 bg-black/55 px-3 py-1.5 font-mono text-[8px] uppercase leading-relaxed tracking-wider text-zinc-200 backdrop-blur transition-opacity duration-500">
+            1 finger to orbit • 2 fingers to pinch &amp; pan • Tap any bar
           </div>
-          <div className="mt-1 font-display text-sm font-extrabold leading-tight text-white">
-            {chapter.title}
-          </div>
-          <div className="mt-1 font-mono text-[9px] uppercase leading-relaxed text-zinc-300">
-            {chapter.detail}
-          </div>
-        </div>
-      </div>
-
-      {!compact && activeIndex >= 12 && (
-        <div className="absolute bottom-28 right-3 z-10 sm:bottom-32 sm:right-4">
-          <button
-            type="button"
-            onClick={() => apiRef.current?.ignite()}
-            disabled={ignited}
-            className={`rounded-full px-5 py-2.5 font-mono text-[10px] font-bold uppercase transition-transform hover:scale-[1.03] ${
-              ignited
-                ? 'border border-[#00FF00]/40 bg-[#00FF00]/10 text-[#00FF00]'
-                : 'bg-[#00FF00] text-[#09090b]'
-            }`}
-          >
-            {ignited ? '2027 Quest Accepted ✓' : 'Ignite 2027 Quest'}
-          </button>
         </div>
       )}
 
-      {!compact && (
-        <div className="absolute inset-x-0 bottom-0 z-10 px-3 pb-3 sm:px-5 sm:pb-4">
-          <div className="mx-auto max-w-4xl rounded-3xl border border-white/15 bg-black/60 p-3 backdrop-blur-md sm:p-4">
-            <div className="mb-2 flex flex-wrap items-center justify-between">
-              <button
-                type="button"
-                onClick={() => setChapter(0)}
-                className="mb-1 mr-2 rounded-full border border-white/20 px-3 py-1 font-mono text-[9px] font-bold uppercase text-zinc-200 hover:border-[#00FF00] hover:text-white"
-              >
-                Overview
-              </button>
-              <div className="mb-1 flex items-center">
+      {/* Desktop hover tooltip */}
+      {hovered && !inspected && (
+        <div
+          className="pointer-events-none absolute z-20 w-[180px] rounded-2xl border border-white/15 bg-black/80 p-3 shadow-2xl backdrop-blur-md"
+          style={{
+            left: Math.min(
+              Math.max(hovered.x, 92),
+              (containerRef.current?.clientWidth ?? 320) - 92
+            ),
+            top: Math.max(hovered.y - 14, 92),
+            transform: 'translate(-50%, -100%)',
+          }}
+        >
+          <div className="flex items-center justify-between font-mono text-[8px] uppercase tracking-wider text-zinc-300">
+            <span>@{hovered.owner}</span>
+            <span>{hoveredYear}</span>
+          </div>
+          <div className="mt-1 font-display text-lg font-extrabold leading-none text-white">
+            {hovered.count === 0
+              ? 'No commits'
+              : `${hovered.count} ${hovered.count === 1 ? 'commit' : 'commits'}`}
+          </div>
+          <div className="mt-1 font-mono text-[9px] leading-relaxed text-zinc-200">
+            {fullDate(hovered.date)}
+          </div>
+          <div className="mt-2 inline-block rounded-full bg-[#00FF00] px-2.5 py-1 font-mono text-[8px] font-black uppercase text-[#09090b]">
+            {intensityLabel(hovered.level)}
+          </div>
+        </div>
+      )}
+
+      {/* Bottom HUD stack */}
+      <div className="absolute inset-x-0 bottom-0 z-10 px-3 pb-[env(safe-area-inset-bottom,16px)] sm:px-6">
+        {inspected && (
+          <div className="mx-auto mb-2 flex max-w-4xl items-center justify-between rounded-2xl border border-white/15 bg-black/80 px-3 py-2 backdrop-blur-md">
+            <div className="min-w-0">
+              <div className="flex flex-wrap items-center">
+                <span className="mr-2 font-display text-sm font-extrabold text-white">
+                  {inspected.count === 0
+                    ? 'No commits'
+                    : `${inspected.count} ${inspected.count === 1 ? 'commit' : 'commits'}`}
+                </span>
+                <span className="rounded-full bg-[#00FF00] px-2 py-0.5 font-mono text-[8px] font-black uppercase text-[#09090b]">
+                  {intensityLabel(inspected.level)}
+                </span>
+              </div>
+              <div className="mt-0.5 truncate font-mono text-[9px] text-zinc-200">
+                @{inspected.owner} • {fullDate(inspected.date)}
+              </div>
+            </div>
+            <button
+              type="button"
+              onClick={() => {
+                setInspected(null)
+                apiRef.current?.clear()
+              }}
+              aria-label="Dismiss day inspector"
+              className="ml-2 flex h-8 w-8 shrink-0 items-center justify-center rounded-full border border-white/20 text-white hover:border-[#ff3898]"
+            >
+              ✕
+            </button>
+          </div>
+        )}
+
+        {!compact && (
+          <div className="mx-auto max-w-3xl rounded-2xl border border-white/15 bg-black/80 px-3 py-2.5 shadow-[0_16px_50px_rgba(0,0,0,0.5)] backdrop-blur-xl sm:px-5 sm:py-3.5">
+            <div className="flex items-center justify-between">
+              <div className="mr-2 min-w-0 flex-1 truncate font-mono text-[10px] font-bold uppercase text-white sm:text-xs">
+                {dockTitle}
+              </div>
+              <div className="flex shrink-0 items-center">
                 <button
                   type="button"
-                  onClick={() => setChapter(activeIndex - 1)}
-                  className="mr-2 rounded-full border border-white/20 px-3 py-1 font-mono text-[9px] font-bold uppercase text-zinc-200 hover:border-[#00FF00] hover:text-white"
+                  onClick={() => setChapter(null)}
+                  className={`mr-2 rounded-full px-2.5 py-1 font-mono text-[9px] font-bold uppercase transition-all ${
+                    activeMonth === null
+                      ? 'bg-[#00FF00] text-[#09090b] shadow-[0_0_16px_rgba(0,255,0,0.4)]'
+                      : 'border border-white/20 text-zinc-200 hover:border-[#00FF00] hover:text-white'
+                  }`}
                 >
-                  ◀ Prev
+                  All
                 </button>
                 <button
                   type="button"
-                  onClick={() => setChapter(activeIndex + 1)}
-                  className="rounded-full border border-white/20 px-3 py-1 font-mono text-[9px] font-bold uppercase text-zinc-200 hover:border-[#00FF00] hover:text-white"
+                  onClick={() =>
+                    setChapter(
+                      activeMonth === null ? 11 : Math.max(0, activeMonth - 1)
+                    )
+                  }
+                  aria-label="Previous month"
+                  className="mr-1 flex h-8 w-8 items-center justify-center rounded-full border border-white/20 font-mono text-[10px] text-zinc-200 hover:border-[#00FF00] hover:text-white"
                 >
-                  Next ▶
+                  ◀
+                </button>
+                <button
+                  type="button"
+                  onClick={() =>
+                    setChapter(
+                      activeMonth === null ? 0 : Math.min(11, activeMonth + 1)
+                    )
+                  }
+                  aria-label="Next month"
+                  className="flex h-8 w-8 items-center justify-center rounded-full border border-white/20 font-mono text-[10px] text-zinc-200 hover:border-[#00FF00] hover:text-white"
+                >
+                  ▶
                 </button>
               </div>
             </div>
-            <input
-              type="range"
-              min={0}
-              max={12}
-              value={activeIndex}
-              onChange={(event) => setChapter(Number(event.target.value))}
-              aria-label="2026 quest journey"
-              className="w-full accent-[#00FF00]"
-            />
-            <div className="mt-1 flex items-center justify-between font-mono text-[8px] uppercase tracking-wider text-zinc-300">
-              <span>JAN</span>
-              <span className="hidden sm:inline">
-                {MONTHS_SHORT.join(' • ')}
-              </span>
-              <span>DEC • 2027</span>
+
+            <div className="no-scrollbar mt-2.5 flex items-center justify-between overflow-x-auto">
+              {MONTHS_SHORT.map((month, index) => {
+                const isActive = activeMonth === index
+                const ratio = monthCommitVolumes[index] / maxMonthVolume
+                return (
+                  <button
+                    key={month}
+                    type="button"
+                    onClick={() => setChapter(isActive ? null : index)}
+                    className={`mr-1 flex min-w-[38px] flex-col items-center rounded-lg py-1.5 font-['JetBrains_Mono'] text-[11px] font-bold transition-all last:mr-0 sm:min-w-[46px] ${
+                      isActive
+                        ? 'bg-[#00FF00] text-black shadow-[0_0_16px_rgba(0,255,0,0.4)]'
+                        : 'text-zinc-300 hover:text-white'
+                    }`}
+                  >
+                    {month}
+                    <span
+                      className="mt-1 h-0.5 rounded-full"
+                      style={{
+                        width: `${Math.max(10, ratio * 100)}%`,
+                        backgroundColor: isActive ? '#09090b' : '#00FF00',
+                        opacity: isActive ? 0.9 : 0.5,
+                      }}
+                    />
+                  </button>
+                )
+              })}
             </div>
           </div>
-        </div>
-      )}
+        )}
+      </div>
 
       {compact && (
-        <div className="pointer-events-none absolute bottom-3 right-3 z-10 rounded-full border border-white/15 bg-black/50 px-3 py-1.5 font-mono text-[8px] font-bold uppercase text-zinc-300 backdrop-blur">
+        <div className="pointer-events-none absolute bottom-3 right-3 z-10 hidden rounded-full border border-white/15 bg-black/55 px-3 py-1.5 font-mono text-[8px] font-bold uppercase text-zinc-300 backdrop-blur sm:block">
           drag to orbit
         </div>
       )}

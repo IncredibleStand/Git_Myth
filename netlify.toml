@@ -4,6 +4,7 @@
 
 [functions]
   external_node_modules = ["@resvg/resvg-js"]
+  included_files = ["netlify/functions/fonts/**"]
   node_bundler = "esbuild"
 
 [[redirects]]

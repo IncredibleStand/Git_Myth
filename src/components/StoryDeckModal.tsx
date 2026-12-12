@@ -23,7 +23,6 @@ interface StoryDeckModalProps {
   hero: Hero
   onClose: () => void
   onBattleHero: (username: string) => void
-  onExploreRealm: () => void
 }
 
 const SLIDE_COUNT = 8
@@ -66,7 +65,6 @@ export function StoryDeckModal({
   hero,
   onClose,
   onBattleHero,
-  onExploreRealm,
 }: StoryDeckModalProps) {
   const [slide, setSlide] = useState(0)
   const [slideElapsedMs, setSlideElapsedMs] = useState(0)
@@ -167,11 +165,19 @@ export function StoryDeckModal({
   }, [drawer, hero, cardStyle, activeTheme, aspect])
 
   useEffect(() => {
-    soundtrack.start('techno')
+    void soundtrack.start('techno')
     return () => {
       soundtrack.stop()
     }
   }, [])
+
+  useEffect(() => {
+    if (paused) {
+      soundtrack.pause()
+    } else {
+      soundtrack.resume()
+    }
+  }, [paused])
 
   const cycleTrack = () => {
     const next: TrackMode =
@@ -183,7 +189,7 @@ export function StoryDeckModal({
             ? 'muted'
             : 'lofi'
     setTrack(next)
-    soundtrack.start(next)
+    void soundtrack.start(next)
   }
 
   const nextSlide = useCallback(() => {
@@ -407,44 +413,58 @@ export function StoryDeckModal({
           className="absolute inset-y-16 right-0 w-1/2 z-20 cursor-pointer bg-transparent"
         />
 
-        {/* SLIDE 1: Acid Lime */}
+        {/* SLIDE 1: Electric Green */}
         {slide === 0 && (
           <div
             key={`${hero.username}-0`}
-            className="w-full h-full bg-[#00FF00] text-[#09090b] p-7 pt-20 flex flex-col justify-between relative"
+            className="w-full h-full bg-[#00FF00] text-[#09090b] p-7 pt-20 flex flex-col justify-between relative overflow-hidden"
           >
-            <div className="jelly-drop font-mono text-xs font-bold uppercase tracking-widest">
+            <div
+              className="pointer-events-none absolute inset-0 opacity-[0.14]"
+              style={{
+                backgroundImage:
+                  'linear-gradient(to right, rgba(9,9,11,0.55) 1px, transparent 1px), linear-gradient(to bottom, rgba(9,9,11,0.55) 1px, transparent 1px)',
+                backgroundSize: '24px 24px',
+                maskImage: 'linear-gradient(to bottom, black, transparent 85%)',
+                WebkitMaskImage:
+                  'linear-gradient(to bottom, black, transparent 85%)',
+              }}
+            />
+            <div className="jelly-drop relative z-10 font-mono text-xs font-bold uppercase tracking-widest">
               @{hero.username} • 2026 EDITION
             </div>
-            <div>
-              <div className="jelly-left jelly-delay-1 font-display text-[6.5rem] sm:text-[8rem] font-extrabold leading-[0.88] tracking-tighter -ml-1">
-                20
+            <div className="relative z-10">
+              <div className="-ml-1">
+                <div className="jelly-left jelly-delay-1 font-display text-[clamp(6.5rem,24vw,9.5rem)] font-extrabold leading-[0.82] tracking-tighter">
+                  20
+                </div>
+                <div className="jelly-right jelly-delay-1 -mt-3 font-display text-[clamp(6.5rem,24vw,9.5rem)] font-extrabold leading-[0.82] tracking-tighter text-right -mr-1 sm:-mt-4">
+                  26
+                </div>
               </div>
-              <div className="jelly-right jelly-delay-1 font-display text-[6.5rem] sm:text-[8rem] font-extrabold leading-[0.88] tracking-tighter text-right -mr-1 mb-6">
-                26
-              </div>
-              <h2 className="jelly-br jelly-delay-2 font-display text-2xl font-extrabold leading-tight">
+              <h2 className="jelly-br jelly-delay-2 mt-5 max-w-[16rem] font-display text-xl font-extrabold leading-tight sm:text-2xl">
                 Ready to rewind your 2026?
               </h2>
             </div>
-            <div className="jelly-rise jelly-delay-3 inline-block self-start px-3.5 py-1.5 rounded-full bg-[#09090b] text-white font-mono text-[11px] font-bold uppercase">
+            <div className="jelly-rise jelly-delay-3 relative z-10 inline-block self-start rounded-full bg-[#09090b] px-3.5 py-1.5 font-mono text-[11px] font-bold uppercase text-white">
               Your Year in Code
             </div>
           </div>
         )}
 
-        {/* SLIDE 2: Electric Green */}
+        {/* SLIDE 2: Electric Cyan */}
         {slide === 1 && (
           <div
             key={`${hero.username}-1`}
             className="w-full h-full bg-[#00E5FF] text-black p-7 pt-20 flex flex-col justify-between relative overflow-hidden"
           >
-            <div className="mt-4">
+            <div className="relative z-30 mt-4">
               <div className="jelly-tl relative z-30 inline-block p-1.5 bg-white rounded-3xl shadow-lg -rotate-3 mb-6">
                 <GhLink username={hero.username} className="relative z-30 block">
                   <img
                     src={hero.avatar_url}
                     alt={hero.username}
+                    draggable={false}
                     className="w-24 h-24 rounded-2xl object-cover"
                   />
                 </GhLink>
@@ -464,7 +484,56 @@ export function StoryDeckModal({
                 repos in 2026.
               </p>
             </div>
-            <div className="jelly-br jelly-delay-3 self-end px-4 py-2.5 rounded-2xl bg-[#09090b] text-white font-mono text-xs font-bold uppercase">
+
+            <div className="relative z-10">
+              <div className="flex items-stretch">
+                {[
+                  {
+                    label: 'ACTIVE DAYS',
+                    value: String(hero.active_days ?? 120),
+                  },
+                  { label: 'TOP LANGUAGE', value: hero.top_language },
+                  { label: 'BEST MONTH', value: hero.best_month ?? 'August' },
+                ].map((metric, index) => (
+                  <div
+                    key={metric.label}
+                    className={`flex-1 ${index < 2 ? 'mr-1.5' : ''}`}
+                  >
+                    <div className="h-full rounded-2xl bg-[#070709] p-2.5 text-[#00E5FF]">
+                      <div className="font-mono text-[7px] font-bold uppercase tracking-wider text-[#00E5FF]/70">
+                        {metric.label}
+                      </div>
+                      <div className="mt-1 break-words font-display text-[11px] font-extrabold leading-tight text-white sm:text-sm">
+                        {metric.value}
+                      </div>
+                    </div>
+                  </div>
+                ))}
+              </div>
+
+              <div className="mt-3 rounded-xl bg-[#070709]/90 p-2">
+                <div
+                  className="grid"
+                  style={{
+                    gridTemplateColumns: 'repeat(26, minmax(0, 1fr))',
+                  }}
+                >
+                  {Array.from({ length: 78 }).map((_, index) => (
+                    <span key={index} className="p-[1px]">
+                      <span
+                        className="block aspect-square rounded-[1px]"
+                        style={{
+                          backgroundColor: '#00E5FF',
+                          opacity: 0.08 + (((index * 7) % 5) / 5) * 0.6,
+                        }}
+                      />
+                    </span>
+                  ))}
+                </div>
+              </div>
+            </div>
+
+            <div className="jelly-br jelly-delay-3 relative z-10 self-end px-4 py-2.5 rounded-2xl bg-[#09090b] text-white font-mono text-xs font-bold uppercase">
               {hero.followers} Followers • {hero.top_language}
             </div>
           </div>
@@ -515,7 +584,7 @@ export function StoryDeckModal({
               YOUR 2026 RPG CLASS
             </div>
             <div>
-              <h2 className="jelly-swirl jelly-delay-1 font-display text-[clamp(1.5rem,6.4vw,2.5rem)] font-extrabold uppercase leading-[1.08] mb-3 break-normal">
+              <h2 className="jelly-swirl jelly-delay-1 font-display text-[clamp(2.4rem,9.5vw,3.8rem)] font-extrabold uppercase leading-[0.98] tracking-tight mb-3 break-normal">
                 {hero.hero_class}
               </h2>
               <p className="jelly-br jelly-delay-2 text-lg font-bold italic">
@@ -605,29 +674,34 @@ export function StoryDeckModal({
           </div>
         )}
 
-        {/* SLIDE 7: Crimson Coral */}
+        {/* SLIDE 7: Editorial Quote & Prophecy Spread */}
         {slide === 6 && (
           <div
             key={`${hero.username}-6`}
-            className="w-full h-full bg-[#ff4d4d] text-white p-7 pt-20 flex flex-col justify-between"
+            className="w-full h-full bg-[#ff4d4d] text-black p-7 pt-20 flex flex-col justify-between relative overflow-hidden"
           >
             <div className="jelly-drop font-mono text-xs font-bold uppercase tracking-widest text-[#09090b]">
               THE DUNGEON MASTER&apos;S ROAST
             </div>
-            <div className="jelly-swirl jelly-delay-1 p-5 rounded-2xl bg-[#09090b] text-white">
-              <p className="text-base font-bold leading-relaxed">{hero.roast}</p>
-            </div>
-            <div className="relative z-30 space-y-2.5">
-              <div className="jelly-swirl jelly-delay-1 p-4 rounded-2xl bg-white text-[#09090b] font-mono text-xs font-bold">
-                2027 QUEST PROPHECY: {hero.quest_2027}
+
+            <div className="jelly-swirl jelly-delay-1 mt-4">
+              <div className="font-['Playfair_Display'] text-[5.5rem] font-bold italic leading-[0.6] text-black/30">
+                “
               </div>
-              <button
-                type="button"
-                onClick={onExploreRealm}
-                className="jelly-br jelly-delay-2 w-full rounded-full bg-[#09090b] px-4 py-2.5 font-mono text-[10px] font-bold uppercase text-[#00E5FF] hover:bg-zinc-900"
-              >
-                3D Quest Realm
-              </button>
+              <p className="-mt-5 font-['Playfair_Display'] text-2xl font-bold italic leading-snug text-black sm:text-3xl">
+                {hero.roast}
+              </p>
+            </div>
+
+            <div className="jelly-br jelly-delay-2 my-6 border-t-2 border-dashed border-black/30" />
+
+            <div className="jelly-br jelly-delay-3 relative z-30 ml-auto w-[94%] -rotate-1 rounded-2xl border-l-4 border-[#00FF00] bg-[#070709] p-5 text-white shadow-[0_18px_50px_rgba(0,0,0,0.35)]">
+              <div className="font-mono text-[9px] font-bold uppercase tracking-[0.25em] text-[#00FF00]">
+                2027 Prophecy
+              </div>
+              <p className="mt-2 font-display text-base font-bold leading-relaxed text-white sm:text-lg">
+                {hero.quest_2027}
+              </p>
             </div>
           </div>
         )}

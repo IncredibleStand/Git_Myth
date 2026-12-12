@@ -10,10 +10,13 @@ export type SfxName =
 
 class SoundtrackEngine {
   private ctx: AudioContext | null = null
-  private timer: number | null = null
-  private step = 0
+  private masterGain: GainNode | null = null
+  private schedulerTimer: number | null = null
+  private nextNoteTime = 0
+  private currentStep = 0
   private mode: TrackMode = 'muted'
   private muted = false
+  private paused = false
   private technoBus: {
     input: BiquadFilterNode
     compressor: DynamicsCompressorNode
@@ -29,6 +32,10 @@ class SoundtrackEngine {
           .webkitAudioContext
       if (!AudioCtx) return null
       this.ctx = new AudioCtx()
+      const master = this.ctx.createGain()
+      master.gain.value = 1
+      master.connect(this.ctx.destination)
+      this.masterGain = master
     }
     if (this.ctx.state === 'suspended') {
       void this.ctx.resume()
@@ -55,10 +62,16 @@ class SoundtrackEngine {
 
       shelf.connect(compressor)
       compressor.connect(master)
-      master.connect(ctx.destination)
+      master.connect(this.masterGain ?? ctx.destination)
       this.technoBus = { input: shelf, compressor, master }
     }
     return this.technoBus
+  }
+
+  private stepDuration(mode: TrackMode): number {
+    if (mode === 'lofi') return 60 / 82
+    if (mode === 'techno') return 60 / 130 / 4
+    return 60 / 96 / 2
   }
 
   public getMode(): TrackMode {
@@ -71,7 +84,15 @@ class SoundtrackEngine {
 
   public setMuted(muted: boolean) {
     this.muted = muted
-    if (muted) this.stop()
+    const ctx = this.ctx
+    if (muted) {
+      this.clearScheduler()
+      if (ctx && this.masterGain) {
+        this.masterGain.gain.setTargetAtTime(0, ctx.currentTime, 0.02)
+      }
+    } else if (ctx && this.masterGain) {
+      this.masterGain.gain.setTargetAtTime(1, ctx.currentTime, 0.03)
+    }
   }
 
   public toggleMuted(): boolean {
@@ -79,39 +100,107 @@ class SoundtrackEngine {
     return this.muted
   }
 
-  public start(mode: TrackMode) {
-    this.stop()
-    this.mode = mode
-    if (mode === 'muted' || this.muted) return
-
+  public async start(mode: TrackMode) {
     const ctx = this.ensureContext()
     if (!ctx) return
-
-    this.step = 0
-    if (mode === 'lofi') {
-      // 82 BPM -> gentle quarter-bar / 8th-note Rhodes pulse (~731ms per chord step)
-      const intervalMs = Math.round((60 / 82) * 1000)
-      this.playLofiStep(ctx)
-      this.timer = window.setInterval(() => this.playLofiStep(ctx), intervalMs)
-    } else if (mode === 'techno') {
-      // 130 BPM -> 16th note pulse (~115ms)
-      const intervalMs = Math.round((60 / 130 / 4) * 1000)
-      this.playTechnoStep(ctx)
-      this.timer = window.setInterval(() => this.playTechnoStep(ctx), intervalMs)
-    } else {
-      // 96 BPM -> 8th note fingerpick (~312ms)
-      const intervalMs = Math.round((60 / 96 / 2) * 1000)
-      this.playAcousticStep(ctx)
-      this.timer = window.setInterval(() => this.playAcousticStep(ctx), intervalMs)
+    if (ctx.state === 'suspended') {
+      await ctx.resume()
     }
+
+    this.mode = mode
+    this.paused = false
+    this.clearScheduler()
+
+    if (mode === 'muted' || this.muted) {
+      if (this.masterGain) {
+        this.masterGain.gain.setTargetAtTime(0, ctx.currentTime, 0.02)
+      }
+      return
+    }
+
+    this.currentStep = 0
+    this.nextNoteTime = ctx.currentTime + 0.06
+    if (this.masterGain) {
+      this.masterGain.gain.setTargetAtTime(1, ctx.currentTime, 0.03)
+    }
+    this.startScheduler(ctx)
   }
 
   public stop() {
-    if (this.timer !== null) {
-      window.clearInterval(this.timer)
-      this.timer = null
-    }
+    this.clearScheduler()
     this.mode = 'muted'
+    this.paused = false
+    const ctx = this.ctx
+    if (ctx && this.masterGain) {
+      this.masterGain.gain.setTargetAtTime(0, ctx.currentTime, 0.02)
+    }
+  }
+
+  public pause() {
+    this.paused = true
+    this.clearScheduler()
+    const ctx = this.ctx
+    if (ctx && this.masterGain) {
+      this.masterGain.gain.setTargetAtTime(0, ctx.currentTime, 0.02)
+    }
+  }
+
+  public resume() {
+    if (this.muted || this.mode === 'muted') return
+    const ctx = this.ensureContext()
+    if (!ctx) return
+    if (ctx.state === 'suspended') {
+      void ctx.resume()
+    }
+    this.paused = false
+    if (this.masterGain) {
+      this.masterGain.gain.setTargetAtTime(1, ctx.currentTime, 0.03)
+    }
+    if (this.schedulerTimer === null) {
+      this.nextNoteTime = ctx.currentTime + 0.05
+      this.startScheduler(ctx)
+    }
+  }
+
+  private clearScheduler() {
+    if (this.schedulerTimer !== null) {
+      window.clearInterval(this.schedulerTimer)
+      this.schedulerTimer = null
+    }
+  }
+
+  private startScheduler(ctx: AudioContext) {
+    this.clearScheduler()
+    this.schedulerTimer = window.setInterval(
+      () => this.schedulerTick(ctx),
+      25
+    )
+    this.schedulerTick(ctx)
+  }
+
+  private schedulerTick(ctx: AudioContext) {
+    if (this.nextNoteTime < ctx.currentTime - 0.05) {
+      this.nextNoteTime = ctx.currentTime + 0.05
+    }
+    const horizon = ctx.currentTime + 0.14
+    while (this.nextNoteTime < horizon) {
+      if (!this.paused && !this.muted && this.mode !== 'muted') {
+        this.scheduleStep(this.currentStep, this.nextNoteTime, this.mode, ctx)
+      }
+      this.nextNoteTime += this.stepDuration(this.mode)
+      this.currentStep += 1
+    }
+  }
+
+  private scheduleStep(
+    step: number,
+    time: number,
+    track: TrackMode,
+    ctx: AudioContext
+  ) {
+    if (track === 'lofi') this.scheduleLofiStep(ctx, step, time)
+    else if (track === 'techno') this.scheduleTechnoStep(ctx, step, time)
+    else if (track === 'acoustic') this.scheduleAcousticStep(ctx, step, time)
   }
 
   public playSfx(name: SfxName) {
@@ -364,9 +453,9 @@ class SoundtrackEngine {
     })
   }
 
-  private playLofiStep(ctx: AudioContext) {
-    const now = ctx.currentTime
-    const s = this.step++ % 4
+  private scheduleLofiStep(ctx: AudioContext, step: number, time: number) {
+    const now = time
+    const s = step % 4
 
     // Fmaj9 -> Em7 -> Dm9 -> Cmaj9
     const chords = [
@@ -380,7 +469,7 @@ class SoundtrackEngine {
     const filter = ctx.createBiquadFilter()
     filter.type = 'lowpass'
     filter.frequency.setValueAtTime(920, now)
-    filter.connect(ctx.destination)
+    filter.connect(this.masterGain ?? ctx.destination)
 
     chord.forEach((freq, idx) => {
       const osc = ctx.createOscillator()
@@ -503,19 +592,19 @@ class SoundtrackEngine {
     osc.stop(at + 0.19)
   }
 
-  private playTechnoStep(ctx: AudioContext) {
-    const now = ctx.currentTime
+  private scheduleTechnoStep(ctx: AudioContext, step: number, time: number) {
+    const now = time
     const bus = this.getTechnoBus(ctx).input
-    const s = this.step++ % 16
+    const s = step % 16
 
     if (s % 4 === 0) this.playTechnoKick(ctx, now, bus)
     if (s % 2 === 0) this.playTechnoArp(ctx, now, s, bus)
     if (s % 4 !== 0) this.playTechnoBass(ctx, now, s, bus)
   }
 
-  private playAcousticStep(ctx: AudioContext) {
-    const now = ctx.currentTime
-    const s = this.step++ % 16
+  private scheduleAcousticStep(ctx: AudioContext, step: number, time: number) {
+    const now = time
+    const s = step % 16
 
     const chords = [
       [261.63, 329.63, 392.0, 493.88],
@@ -536,7 +625,7 @@ class SoundtrackEngine {
     gain.gain.exponentialRampToValueAtTime(0.001, now + 0.45)
 
     osc.connect(gain)
-    gain.connect(ctx.destination)
+    gain.connect(this.masterGain ?? ctx.destination)
     osc.start(now)
     osc.stop(now + 0.46)
   }

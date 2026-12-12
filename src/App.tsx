@@ -310,6 +310,10 @@ export function App() {
   const [realmHero, setRealmHero] = useState<Hero | null>(null)
   const [realmFriend, setRealmFriend] = useState<Hero | null>(null)
   const [isRealmOpen, setIsRealmOpen] = useState(false)
+  const [realmPromptOpen, setRealmPromptOpen] = useState(false)
+  const [realmUsernameInput, setRealmUsernameInput] = useState('')
+  const [realmLoading, setRealmLoading] = useState(false)
+  const [realmError, setRealmError] = useState<string | null>(null)
 
   const [leaderboard, setLeaderboard] = useState<LeaderboardResponse | null>(null)
   const [isVsPageOpen, setIsVsPageOpen] = useState(
@@ -496,6 +500,36 @@ export function App() {
   const closeRealm = () => {
     setIsRealmOpen(false)
     setRealmFriend(null)
+  }
+
+  const openRealmPrompt = (handle?: string) => {
+    setRealmUsernameInput(handle ?? hero?.username ?? usernameInput ?? '')
+    setRealmError(null)
+    setRealmPromptOpen(true)
+  }
+
+  const launchRealm = async () => {
+    const clean = realmUsernameInput.trim().replace(/^@+/, '').toLowerCase()
+    if (!clean || realmLoading) return
+    setRealmLoading(true)
+    setRealmError(null)
+    const forged = await forgeHeroProfile(clean)
+    if (forged.hero) {
+      setRealmHero(forged.hero)
+      setRealmFriend(null)
+      setIsRealmOpen(true)
+      setRealmPromptOpen(false)
+      void fetchLeaderboard()
+    } else if (forged.status === 404) {
+      setRealmError(
+        `Could not find GitHub user @${clean}. Check the handle and try again.`
+      )
+    } else {
+      setRealmError(
+        forged.error || `Could not sculpt @${clean}. Try again in a moment.`
+      )
+    }
+    setRealmLoading(false)
   }
 
   const handleSummon = (raw: string) => {
@@ -872,7 +906,7 @@ export function App() {
                 </div>
                 <button
                   type="button"
-                  onClick={() => openRealm(featuredHero)}
+                  onClick={() => openRealmPrompt()}
                   className="mt-4 inline-flex items-center rounded-full bg-[#00FF00] px-6 py-3 font-mono text-[10px] font-bold uppercase text-[#09090b] transition-transform hover:scale-[1.03]"
                 >
                   Explore 3D Realm
@@ -974,18 +1008,88 @@ export function App() {
           </div>
         </section>
 
-        <footer className="mt-20 w-full">
-          <div className="flex w-full items-center justify-center overflow-hidden px-4 pb-10 pt-12 sm:px-8">
-            <div className="whitespace-nowrap bg-gradient-to-r from-[#00FF00] via-[#66ff77] to-[#00cc44] bg-clip-text text-center font-['Space_Grotesk'] text-[clamp(2.25rem,8.5vw,6.5rem)] font-bold leading-none tracking-tight text-transparent">
-              Commit Quest
+        <footer className="relative mt-16 w-full overflow-hidden pb-12 pt-14 sm:pb-14 sm:pt-20">
+          <div className="h-px w-full bg-gradient-to-r from-transparent via-[#00FF00]/60 to-transparent" />
+          <div className="pointer-events-none absolute inset-x-0 bottom-0 h-56 bg-[radial-gradient(ellipse_at_bottom,rgba(0,255,0,0.16),transparent_70%)]" />
+          <div
+            className="pointer-events-none absolute inset-0 opacity-20"
+            style={{
+              backgroundImage:
+                'linear-gradient(to right, rgba(255,255,255,0.12) 1px, transparent 1px), linear-gradient(to bottom, rgba(255,255,255,0.12) 1px, transparent 1px)',
+              backgroundSize: '46px 46px',
+              maskImage: 'linear-gradient(to top, black, transparent 80%)',
+              WebkitMaskImage: 'linear-gradient(to top, black, transparent 80%)',
+            }}
+          />
+
+          <div className="relative mx-auto flex max-w-6xl flex-wrap items-center justify-between px-4 pb-8 pt-6 sm:px-8">
+            <div className="mb-3 flex items-center sm:mb-0">
+              <BrandMark className="mr-2 h-6 w-6" />
+              <span className="font-['JetBrains_Mono'] text-xs tracking-[0.2em] text-zinc-200">
+                2026 GITHUB UNWRAPPED
+              </span>
             </div>
+            <div className="font-['JetBrains_Mono'] text-xs tracking-[0.2em] text-[#00FF00]">
+              CODE IS MYTHOLOGY
+            </div>
+          </div>
+
+          <div className="relative mx-auto w-full max-w-6xl select-none px-4 sm:px-8">
+            <svg
+              viewBox="0 0 1120 190"
+              className="h-auto w-full overflow-visible"
+              role="img"
+              aria-label="Commit Quest"
+            >
+              <defs>
+                <linearGradient
+                  id="cqFooterGrad"
+                  x1="0%"
+                  y1="0%"
+                  x2="100%"
+                  y2="100%"
+                >
+                  <stop offset="0%" stopColor="#00FF00" />
+                  <stop offset="50%" stopColor="#7CFF9B" />
+                  <stop offset="100%" stopColor="#00C853" />
+                </linearGradient>
+                <filter
+                  id="cqFooterGlow"
+                  x="-20%"
+                  y="-40%"
+                  width="140%"
+                  height="200%"
+                >
+                  <feDropShadow
+                    dx="0"
+                    dy="8"
+                    stdDeviation="18"
+                    floodColor="#00FF00"
+                    floodOpacity="0.35"
+                  />
+                </filter>
+              </defs>
+              <text
+                x="50%"
+                y="148"
+                textAnchor="middle"
+                fill="url(#cqFooterGrad)"
+                fontFamily="'Space Grotesk', sans-serif"
+                fontWeight="800"
+                fontSize="164"
+                letterSpacing="-4"
+                filter="url(#cqFooterGlow)"
+              >
+                Commit Quest
+              </text>
+            </svg>
           </div>
         </footer>
       </main>
 
       {/* Netlify watermark */}
       <div className="fixed bottom-4 right-4 z-30 font-mono text-[11px] text-zinc-400 opacity-60 transition-opacity hover:opacity-100">
-        Built with Netlify
+        Powered by Netlify
       </div>
 
       {toast && (
@@ -1003,10 +1107,6 @@ export function App() {
         <StoryDeckModal
           hero={hero}
           onClose={() => setStoryOpen(false)}
-          onExploreRealm={() => {
-            setStoryOpen(false)
-            openRealm(hero)
-          }}
           onBattleHero={(username) => {
             setStoryOpen(false)
             setVsHero(hero)
@@ -1064,14 +1164,98 @@ export function App() {
         </div>
       )}
 
+      {realmPromptOpen && (
+        <div
+          className="fixed inset-0 z-[60] flex items-center justify-center bg-[#070709]/80 px-4 backdrop-blur-md"
+          role="dialog"
+          aria-modal="true"
+          aria-label="Enter your GitHub username"
+        >
+          <div className="animate-scalePop w-full max-w-md rounded-3xl border border-white/15 bg-[#0b0b10]/95 p-5 text-white shadow-[0_24px_90px_rgba(0,0,0,0.8)] sm:p-7">
+            <div className="mb-4 flex items-start justify-between">
+              <div>
+                <h2 className="font-display text-2xl font-extrabold leading-none">
+                  Enter Your GitHub Username
+                </h2>
+                <p className="mt-2 font-mono text-[10px] leading-relaxed text-zinc-300">
+                  We&apos;ll sculpt your real 2026 contribution graph into an
+                  interactive 3D landscape.
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setRealmPromptOpen(false)}
+                aria-label="Close 3D realm prompt"
+                className="ml-3 flex h-9 w-9 shrink-0 items-center justify-center rounded-full border border-white/20 text-zinc-200 hover:border-[#ff3898] hover:text-white"
+              >
+                ✕
+              </button>
+            </div>
+
+            <form
+              onSubmit={(event) => {
+                event.preventDefault()
+                void launchRealm()
+              }}
+            >
+              <div className="flex items-center rounded-2xl border border-white/15 bg-white/[0.04] px-3 py-2.5">
+                <span className="mr-1 font-mono text-sm font-bold text-zinc-300">
+                  @
+                </span>
+                <input
+                  autoFocus
+                  value={realmUsernameInput}
+                  onChange={(event) => setRealmUsernameInput(event.target.value)}
+                  placeholder="github-username"
+                  className="w-full bg-transparent font-mono text-sm text-white placeholder:text-zinc-400 focus:outline-none"
+                />
+              </div>
+              <button
+                type="submit"
+                disabled={realmLoading || !realmUsernameInput.trim()}
+                className="mt-3 w-full rounded-full bg-[#00FF00] px-5 py-3 font-mono text-[10px] font-bold uppercase text-[#09090b] hover:bg-[#66ff66] disabled:pointer-events-none disabled:opacity-50"
+              >
+                {realmLoading
+                  ? `Sculpting @${realmUsernameInput.trim().replace(/^@+/, '').toLowerCase()}'s 2026 realm…`
+                  : 'Launch 3D Realm'}
+              </button>
+            </form>
+
+            {realmError && (
+              <div className="mt-3 rounded-2xl border border-red-500/40 bg-red-950/40 p-3 font-mono text-[10px] font-bold text-red-300">
+                {realmError}
+              </div>
+            )}
+
+            <div className="mt-4 flex flex-wrap items-center">
+              <span className="mr-2 mb-2 font-mono text-[8px] uppercase tracking-wider text-zinc-300">
+                Quick picks
+              </span>
+              {['torvalds', 'biilmann', 'gaearon', 'incrediblestand'].map(
+                (handle) => (
+                  <button
+                    key={handle}
+                    type="button"
+                    onClick={() => setRealmUsernameInput(handle)}
+                    className="mr-2 mb-2 rounded-full border border-white/15 px-3 py-1.5 font-mono text-[9px] font-bold text-zinc-200 hover:border-[#00FF00] hover:text-white"
+                  >
+                    @{handle}
+                  </button>
+                )
+              )}
+            </div>
+          </div>
+        </div>
+      )}
+
       {isRealmOpen && realmHero && (
-        <div className="fixed inset-0 z-50 bg-[#070709]">
+        <div className="fixed inset-0 z-50 overscroll-none bg-[#070709]">
           <QuestRealm3D
             hero={realmHero}
             friendHero={realmFriend}
             fullScreen
             onClose={closeRealm}
-            onQuestAccepted={() => void fetchLeaderboard()}
+            onSwitchUser={() => openRealmPrompt(realmHero.username)}
           />
         </div>
       )}
