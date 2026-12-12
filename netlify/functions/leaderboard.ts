@@ -1,9 +1,128 @@
-import { getDb } from '../shared/db'
+import { ensureSchema, getDb } from '../shared/db'
+import type { DatabaseLike } from '../shared/db'
 import type { Config } from '@netlify/functions'
 import { deriveHeroStats } from '../shared/hero-stats'
 
 export const config: Config = {
   path: '/api/leaderboard',
+}
+
+interface StarterLegend {
+  username: string
+  name: string
+  commits: number
+  level: number
+  xp: number
+  heroClass: string
+  language: string
+  longestStreak: number
+  bestMonth: string
+  attack: number
+  defense: number
+  speed: number
+  questAccepted: boolean
+}
+
+const STARTER_LEGENDS: StarterLegend[] = [
+  {
+    username: 'torvalds',
+    name: 'Linus Torvalds',
+    commits: 2384,
+    level: 99,
+    xp: 6190077,
+    heroClass: 'Kernel Warden',
+    language: 'C',
+    longestStreak: 61,
+    bestMonth: 'October',
+    attack: 99,
+    defense: 96,
+    speed: 72,
+    questAccepted: false,
+  },
+  {
+    username: 'gaearon',
+    name: 'Dan Abramov',
+    commits: 1806,
+    level: 99,
+    xp: 1467992,
+    heroClass: 'React Arcanist',
+    language: 'JavaScript',
+    longestStreak: 34,
+    bestMonth: 'August',
+    attack: 94,
+    defense: 82,
+    speed: 96,
+    questAccepted: false,
+  },
+  {
+    username: 'biilmann',
+    name: 'Mathias Biilmann',
+    commits: 1797,
+    level: 88,
+    xp: 128400,
+    heroClass: 'Deploy Paladin',
+    language: 'TypeScript',
+    longestStreak: 27,
+    bestMonth: 'September',
+    attack: 92,
+    defense: 84,
+    speed: 88,
+    questAccepted: true,
+  },
+  {
+    username: 'incrediblestand',
+    name: 'Incredible Stand',
+    commits: 890,
+    level: 45,
+    xp: 7200,
+    heroClass: 'Chronomancer',
+    language: 'Python',
+    longestStreak: 18,
+    bestMonth: 'June',
+    attack: 78,
+    defense: 70,
+    speed: 81,
+    questAccepted: false,
+  },
+]
+
+async function seedStarterLegends(db: DatabaseLike): Promise<void> {
+  for (const legend of STARTER_LEGENDS) {
+    await db.sql`
+      INSERT INTO developers (
+        username, avatar_url, name, public_repos, followers, commits_2026,
+        top_language, hero_class, hero_title, level, xp, attack, defense, speed,
+        signature_weapon, saga, roast, quest_2027, models_used, contribution_json,
+        longest_streak, best_month, quest_accepted, updated_at
+      ) VALUES (
+        ${legend.username},
+        ${`https://github.com/${legend.username}.png`},
+        ${legend.name},
+        ${18},
+        ${1200},
+        ${legend.commits},
+        ${legend.language},
+        ${legend.heroClass},
+        ${'Seasoned builder of the 2026 frontier.'},
+        ${legend.level},
+        ${legend.xp},
+        ${legend.attack},
+        ${legend.defense},
+        ${legend.speed},
+        ${`${legend.language} Sigil Blade`},
+        ${'A 2026 saga forged across public repositories.'},
+        ${'Ships fast, reviews faster.'},
+        ${'To leave the codebase better than it was found.'},
+        ${'[]'}::jsonb,
+        ${null},
+        ${legend.longestStreak},
+        ${legend.bestMonth},
+        ${legend.questAccepted},
+        NOW()
+      )
+      ON CONFLICT (username) DO NOTHING
+    `
+  }
 }
 
 export default async function handler(req: Request): Promise<Response> {
@@ -13,48 +132,14 @@ export default async function handler(req: Request): Promise<Response> {
 
   try {
     const db = getDb()
+    await ensureSchema(db)
 
-    await db.sql`
-      CREATE TABLE IF NOT EXISTS developers (
-        username TEXT PRIMARY KEY,
-        avatar_url TEXT NOT NULL,
-        name TEXT,
-        public_repos INTEGER DEFAULT 0,
-        followers INTEGER DEFAULT 0,
-        commits_2026 INTEGER DEFAULT 0,
-        top_language TEXT NOT NULL,
-        hero_class TEXT NOT NULL,
-        hero_title TEXT NOT NULL,
-        level INTEGER NOT NULL,
-        xp INTEGER NOT NULL,
-        attack INTEGER NOT NULL,
-        defense INTEGER NOT NULL,
-        speed INTEGER NOT NULL,
-        signature_weapon TEXT NOT NULL,
-        saga TEXT NOT NULL,
-        roast TEXT NOT NULL,
-        quest_2027 TEXT NOT NULL,
-        models_used JSONB NOT NULL,
-        quest_accepted BOOLEAN DEFAULT FALSE,
-        updated_at TIMESTAMPTZ DEFAULT NOW()
-      )
-    `
-    await db.sql`
-      ALTER TABLE developers ADD COLUMN IF NOT EXISTS quest_accepted BOOLEAN DEFAULT FALSE
-    `
-    await db.sql`
-      ALTER TABLE developers ADD COLUMN IF NOT EXISTS contribution_json TEXT
-    `
-    await db.sql`
-      CREATE TABLE IF NOT EXISTS battles (
-        id SERIAL PRIMARY KEY,
-        challenger TEXT NOT NULL REFERENCES developers(username) ON DELETE CASCADE,
-        opponent TEXT NOT NULL REFERENCES developers(username) ON DELETE CASCADE,
-        winner TEXT NOT NULL,
-        commentary TEXT NOT NULL,
-        created_at TIMESTAMPTZ DEFAULT NOW()
-      )
-    `
+    const countRows = (await db.sql`
+      SELECT COUNT(*)::int AS count FROM developers
+    `) as { count: number }[]
+    if (Number(countRows[0]?.count ?? 0) === 0) {
+      await seedStarterLegends(db)
+    }
 
     const [developers, recentBattles, statsRows] = await Promise.all([
       db.sql`
@@ -64,7 +149,7 @@ export default async function handler(req: Request): Promise<Response> {
                COALESCE(quest_accepted, FALSE) AS quest_accepted
         FROM developers
         ORDER BY xp DESC
-        LIMIT 15
+        LIMIT 50
       `,
       db.sql`
         SELECT
@@ -117,6 +202,7 @@ export default async function handler(req: Request): Promise<Response> {
       stats: statsRows[0] || { total_heroes: 0, total_battles: 0 },
     })
   } catch (err) {
+    console.error('[DB ERROR]', err)
     const message =
       err instanceof Error ? err.message : 'Failed to load leaderboard.'
     return Response.json({ error: message }, { status: 500 })

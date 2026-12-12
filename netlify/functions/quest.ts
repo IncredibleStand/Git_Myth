@@ -1,4 +1,4 @@
-import { getDb } from '../shared/db'
+import { ensureSchema, getDb } from '../shared/db'
 import type { Config } from '@netlify/functions'
 
 export const config: Config = {
@@ -23,15 +23,14 @@ export default async function handler(req: Request): Promise<Response> {
     }
 
     const db = getDb()
-    await db.sql`
-      ALTER TABLE developers ADD COLUMN IF NOT EXISTS quest_accepted BOOLEAN DEFAULT FALSE
-    `
+    await ensureSchema(db)
     await db.sql`
       UPDATE developers SET quest_accepted = TRUE WHERE LOWER(username) = ${username}
     `
 
     return Response.json({ ok: true, quest_accepted: true })
   } catch (err) {
+    console.error('[DB ERROR]', err)
     const message = err instanceof Error ? err.message : 'Failed to accept quest.'
     return Response.json({ error: message }, { status: 500 })
   }

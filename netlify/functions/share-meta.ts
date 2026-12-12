@@ -51,8 +51,8 @@ export default async function handler(req: Request): Promise<Response> {
       description = `Compare your 2026 GitHub stats against @${username} and clash in the CommitQuest Arena.`
       ogImage = `${canonical}/api/og?user=${encodeURIComponent(username)}&v=3`
     }
-  } catch {
-    // Fallback to default metadata
+  } catch (err) {
+    console.error('[DB ERROR]', err)
   }
 
   let html = `<!doctype html><html lang="en"><head><meta charset="UTF-8" /><title>${escapeAttr(title)}</title></head><body><div id="root"></div></body></html>`

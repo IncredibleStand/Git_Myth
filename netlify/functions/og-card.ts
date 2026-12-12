@@ -197,7 +197,8 @@ export default async function handler(req: Request): Promise<Response> {
         }
       }
     }
-  } catch {
+  } catch (err) {
+    console.error('[DB ERROR]', err)
     // Use the fallback hero when the database is unavailable.
   }
 

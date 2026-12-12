@@ -68,6 +68,10 @@ const memorySql: SqlTag = async (strings, ...values) => {
     ]
   }
 
+  if (lower.includes('as count')) {
+    return [{ count: memoryDevelopers.size }]
+  }
+
   if (lower.includes('from battles')) {
     return memoryBattles.slice(0, 10).map((row) => ({ ...row }))
   }
@@ -105,4 +109,49 @@ export function getDb(): DatabaseLike {
 
 export function isMemoryDatabase(): boolean {
   return !process.env.NETLIFY_DATABASE_URL && !process.env.DATABASE_URL
+}
+
+export async function ensureSchema(db: DatabaseLike = getDb()): Promise<void> {
+  await db.sql`
+    CREATE TABLE IF NOT EXISTS developers (
+      username TEXT PRIMARY KEY,
+      avatar_url TEXT NOT NULL,
+      name TEXT,
+      public_repos INTEGER DEFAULT 0,
+      followers INTEGER DEFAULT 0,
+      commits_2026 INTEGER DEFAULT 0,
+      top_language TEXT NOT NULL,
+      hero_class TEXT NOT NULL,
+      hero_title TEXT NOT NULL,
+      level INTEGER NOT NULL,
+      xp INTEGER NOT NULL,
+      attack INTEGER NOT NULL,
+      defense INTEGER NOT NULL,
+      speed INTEGER NOT NULL,
+      signature_weapon TEXT NOT NULL,
+      saga TEXT NOT NULL,
+      roast TEXT NOT NULL,
+      quest_2027 TEXT NOT NULL,
+      models_used JSONB NOT NULL,
+      quest_accepted BOOLEAN DEFAULT FALSE,
+      contribution_json TEXT,
+      longest_streak INTEGER,
+      best_month TEXT,
+      updated_at TIMESTAMPTZ DEFAULT NOW()
+    )
+  `
+  await db.sql`ALTER TABLE developers ADD COLUMN IF NOT EXISTS quest_accepted BOOLEAN DEFAULT FALSE`
+  await db.sql`ALTER TABLE developers ADD COLUMN IF NOT EXISTS contribution_json TEXT`
+  await db.sql`ALTER TABLE developers ADD COLUMN IF NOT EXISTS longest_streak INTEGER`
+  await db.sql`ALTER TABLE developers ADD COLUMN IF NOT EXISTS best_month TEXT`
+  await db.sql`
+    CREATE TABLE IF NOT EXISTS battles (
+      id SERIAL PRIMARY KEY,
+      challenger TEXT NOT NULL REFERENCES developers(username) ON DELETE CASCADE,
+      opponent TEXT NOT NULL REFERENCES developers(username) ON DELETE CASCADE,
+      winner TEXT NOT NULL,
+      commentary TEXT NOT NULL,
+      created_at TIMESTAMPTZ DEFAULT NOW()
+    )
+  `
 }

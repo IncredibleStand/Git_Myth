@@ -1,6 +1,6 @@
 import Anthropic from '@anthropic-ai/sdk'
 import { GoogleGenAI, Type } from '@google/genai'
-import { getDb } from '../shared/db'
+import { ensureSchema, getDb } from '../shared/db'
 import type { Config } from '@netlify/functions'
 import { deriveHeroStats } from '../shared/hero-stats'
 
@@ -440,6 +440,7 @@ export default async function handler(req: Request): Promise<Response> {
     }
 
     const db = getDb()
+    await ensureSchema(db)
 
     if (!refresh) {
       const existing = await db.sql`
@@ -679,6 +680,7 @@ XP: ${metrics.xp}`
       },
     })
   } catch (err) {
+    console.error('[DB ERROR]', err)
     const message = err instanceof Error ? err.message : 'Failed to unwrap developer.'
     return Response.json({ error: message }, { status: 500 })
   }
