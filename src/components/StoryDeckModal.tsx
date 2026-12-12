@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
+import type { ReactNode } from 'react'
 import {
   ChevronLeft,
   ChevronRight,
@@ -10,6 +11,7 @@ import {
 } from 'lucide-react'
 import type { Hero } from '../types'
 import { soundtrack, type TrackMode } from '../utils/soundtrack'
+import { HeroCardPreview } from './HeroCardPreview'
 import {
   CARD_THEMES,
   renderHeroCardCanvas,
@@ -26,6 +28,39 @@ interface StoryDeckModalProps {
 const SLIDE_COUNT = 8
 const SLIDE_DURATION_MS = 5500
 
+function GhLink({
+  username,
+  children,
+  className = '',
+  arrow = false,
+}: {
+  username: string
+  children: ReactNode
+  className?: string
+  arrow?: boolean
+}) {
+  return (
+    <a
+      href={`https://github.com/${username}`}
+      target="_blank"
+      rel="noopener noreferrer"
+      onClick={(event) => event.stopPropagation()}
+      className={`group/gh ${className}`}
+      title={`Open @${username} on GitHub`}
+    >
+      {children}
+      {arrow && (
+        <span
+          aria-hidden="true"
+          className="ml-1 inline-block opacity-0 transition-opacity group-hover/gh:opacity-100"
+        >
+          ↗
+        </span>
+      )}
+    </a>
+  )
+}
+
 export function StoryDeckModal({
   hero,
   onClose,
@@ -39,11 +74,73 @@ export function StoryDeckModal({
   const [copiedReadme, setCopiedReadme] = useState(false)
   const [cardStyle, setCardStyle] = useState<CardStyle>('BENTO')
   const [themeIndex, setThemeIndex] = useState(0)
-  const [drawer, setDrawer] = useState<'none' | 'save' | 'share'>('none')
+  const [drawer, setDrawer] = useState<'none' | 'save' | 'share' | 'year'>('none')
   const [aspect, setAspect] = useState<CardAspect>('story')
+  const [touchStartX, setTouchStartX] = useState<number | null>(null)
 
   const activeTheme = CARD_THEMES[themeIndex]
-  const STYLES: CardStyle[] = ['BENTO', 'POSTER', 'HEADLINE']
+  const STYLES: CardStyle[] = ['BENTO', 'HEADLINE', 'POSTER', 'OG', 'BANNER']
+  const styleIndex = STYLES.indexOf(cardStyle)
+  const cycleStyle = (direction: number) => {
+    setCardStyle(
+      STYLES[(styleIndex + direction + STYLES.length) % STYLES.length]
+    )
+  }
+
+  const currentYear = {
+    commits: hero.commits_2026,
+    longest_streak: hero.longest_streak ?? 14,
+    active_days: hero.active_days ?? 120,
+    best_month: hero.best_month ?? 'August',
+    best_day: hero.best_day ?? 'Thursday',
+  }
+  const previousYear = hero.stats_2025 ?? {
+    commits: Math.max(8, Math.round(currentYear.commits * 0.42)),
+    longest_streak: Math.max(2, Math.round(currentYear.longest_streak * 0.55)),
+    active_days: Math.max(6, Math.round(currentYear.active_days * 0.55)),
+    best_month: 'December',
+    best_day: 'Thursday',
+    stars: 0,
+  }
+  const growth = (previous: number, current: number) =>
+    previous > 0 ? Math.round(((current - previous) / previous) * 100) : 100
+  const growthRows = [
+    {
+      label: 'COMMITS',
+      previous: previousYear.commits.toLocaleString(),
+      current: currentYear.commits.toLocaleString(),
+      pill: `+${growth(previousYear.commits, currentYear.commits)}%`,
+      tone: 'bg-[#00FF00] text-[#09090b]',
+    },
+    {
+      label: 'LONGEST STREAK',
+      previous: `${previousYear.longest_streak}d`,
+      current: `${currentYear.longest_streak}d`,
+      pill: `+${growth(previousYear.longest_streak, currentYear.longest_streak)}%`,
+      tone: 'bg-[#00FF00] text-[#09090b]',
+    },
+    {
+      label: 'ACTIVE DAYS',
+      previous: String(previousYear.active_days),
+      current: String(currentYear.active_days),
+      pill: `+${growth(previousYear.active_days, currentYear.active_days)}%`,
+      tone: 'bg-[#00FF00] text-[#09090b]',
+    },
+    {
+      label: 'BEST MONTH',
+      previous: previousYear.best_month,
+      current: currentYear.best_month,
+      pill: 'SHIFTED',
+      tone: 'bg-[#00FF00] text-[#09090b]',
+    },
+    {
+      label: 'BEST DAY',
+      previous: previousYear.best_day,
+      current: currentYear.best_day,
+      pill: 'SHIFTED',
+      tone: 'bg-[#00FF00] text-[#09090b]',
+    },
+  ]
 
   const previewDataUrl = useMemo(() => {
     if (drawer !== 'save') return ''
@@ -87,17 +184,16 @@ export function StoryDeckModal({
   useEffect(() => {
     if (paused || drawer !== 'none' || slide >= SLIDE_COUNT - 1) return
     const interval = window.setInterval(() => {
-      setSlideElapsedMs((prev) => {
-        const next = prev + 50
-        if (next >= SLIDE_DURATION_MS) {
-          setSlide((s) => (s < SLIDE_COUNT - 1 ? s + 1 : s))
-          return 0
-        }
-        return next
-      })
+      setSlideElapsedMs((prev) => Math.min(SLIDE_DURATION_MS, prev + 50))
     }, 50)
     return () => window.clearInterval(interval)
   }, [slide, paused, drawer])
+
+  useEffect(() => {
+    if (slideElapsedMs < SLIDE_DURATION_MS) return
+    setSlideElapsedMs(0)
+    setSlide((s) => (s < SLIDE_COUNT - 1 ? s + 1 : s))
+  }, [slideElapsedMs])
 
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
@@ -146,6 +242,54 @@ export function StoryDeckModal({
         <X className="w-5 h-5" />
       </button>
 
+      {/* You vs 2025 drawer */}
+      {drawer === 'year' && (
+        <div className="animate-slideDown fixed inset-x-0 top-0 z-50 mx-auto max-w-[440px] rounded-b-3xl bg-[#f5f4ef] p-6 text-black shadow-2xl transition-transform duration-300">
+          <div className="mb-4 flex items-start justify-between">
+            <div>
+              <h3 className="font-display text-2xl font-extrabold leading-none">
+                You vs 2025
+              </h3>
+              <div className="mt-2 font-mono text-[9px] font-bold uppercase tracking-wider text-black/50">
+                2025 → 2026 • YEAR OVER YEAR
+              </div>
+            </div>
+            <button
+              type="button"
+              onClick={() => setDrawer('none')}
+              aria-label="Close year comparison"
+              className="ml-3 flex h-8 w-8 shrink-0 items-center justify-center rounded-full border border-black/30"
+            >
+              <X className="h-4 w-4" />
+            </button>
+          </div>
+          <div>
+            {growthRows.map((row) => (
+              <div
+                key={row.label}
+                className="flex items-center justify-between border-b border-black/10 py-2.5 last:border-b-0"
+              >
+                <div className="min-w-0 flex-1">
+                  <div className="font-mono text-[8px] font-bold uppercase tracking-wider text-black/45">
+                    {row.label}
+                  </div>
+                  <div className="mt-0.5 flex items-baseline font-display text-sm font-extrabold">
+                    <span className="text-black/40">{row.previous}</span>
+                    <span className="mx-1.5 text-black/30">→</span>
+                    <span>{row.current}</span>
+                  </div>
+                </div>
+                <span
+                  className={`ml-2 shrink-0 rounded-full px-2.5 py-1 font-mono text-[9px] font-black ${row.tone}`}
+                >
+                  {row.pill}
+                </span>
+              </div>
+            ))}
+          </div>
+        </div>
+      )}
+
       {/* Left Arrow */}
       <button
         type="button"
@@ -163,37 +307,32 @@ export function StoryDeckModal({
         <div className="absolute top-0 left-0 right-0 z-30 p-4">
           {/* 8 Segmented Progress Bars */}
           <div className="flex items-center mb-3">
-            {Array.from({ length: SLIDE_COUNT }).map((_, idx) => (
-              <div
-                key={idx}
-                className={`flex-1 h-1 rounded-full bg-black/25 overflow-hidden ${
-                  idx < SLIDE_COUNT - 1 ? 'mr-1' : ''
-                }`}
-              >
+            {Array.from({ length: SLIDE_COUNT }).map((_, idx) => {
+              const isCompleted = idx < slide
+              const isActive = idx === slide
+              const width = isCompleted
+                ? '100%'
+                : isActive
+                  ? slide === SLIDE_COUNT - 1
+                    ? '100%'
+                    : `${Math.min(100, (slideElapsedMs / SLIDE_DURATION_MS) * 100)}%`
+                  : '0%'
+              return (
                 <div
-                  className={`h-full bg-white ${
-                    idx < slide
-                      ? 'w-full'
-                      : idx === slide && !paused && slide < SLIDE_COUNT - 1
-                        ? 'w-full transition-all ease-linear'
-                        : idx === slide
-                          ? 'w-full'
-                          : 'w-0'
-                  }`}
-                  style={
-                    idx === slide && !paused && slide < SLIDE_COUNT - 1
-                      ? { transitionDuration: `${SLIDE_DURATION_MS}ms` }
-                      : undefined
-                  }
-                />
-              </div>
-            ))}
+                  key={idx}
+                  className={`flex-1 h-1 rounded-full bg-black/25 overflow-hidden ${idx < SLIDE_COUNT - 1 ? 'mr-1' : ''
+                    }`}
+                >
+                  <div className="h-full bg-white" style={{ width }} />
+                </div>
+              )
+            })}
           </div>
 
           {/* Header Row */}
           <div className="flex items-center justify-between">
             <span className="font-mono text-[10px] font-bold uppercase tracking-wider px-2.5 py-1 rounded-full bg-black/75 text-white">
-              COMMITQUEST &apos;26 • {String(slide + 1).padStart(2, '0')}/08
+              COMMITQUEST &apos;26
             </span>
             <div className="flex items-center">
               <button
@@ -218,19 +357,16 @@ export function StoryDeckModal({
                 ) : (
                   <span className="inline-flex items-end h-3 mr-2">
                     <span
-                      className={`w-[2px] bg-white rounded-full mr-[2px] ${
-                        isPlayingAudio ? 'eq-bar-1' : 'h-1.5'
-                      }`}
+                      className={`w-[2px] bg-white rounded-full mr-[2px] ${isPlayingAudio ? 'eq-bar-1' : 'h-1.5'
+                        }`}
                     />
                     <span
-                      className={`w-[2px] bg-white rounded-full mr-[2px] ${
-                        isPlayingAudio ? 'eq-bar-2' : 'h-2.5'
-                      }`}
+                      className={`w-[2px] bg-white rounded-full mr-[2px] ${isPlayingAudio ? 'eq-bar-2' : 'h-2.5'
+                        }`}
                     />
                     <span
-                      className={`w-[2px] bg-white rounded-full ${
-                        isPlayingAudio ? 'eq-bar-3' : 'h-1.5'
-                      }`}
+                      className={`w-[2px] bg-white rounded-full ${isPlayingAudio ? 'eq-bar-3' : 'h-1.5'
+                        }`}
                     />
                   </span>
                 )}
@@ -258,7 +394,7 @@ export function StoryDeckModal({
         {slide === 0 && (
           <div
             key={`${hero.username}-0`}
-            className="w-full h-full bg-[#ccff33] text-[#09090b] p-7 pt-20 flex flex-col justify-between relative"
+            className="w-full h-full bg-[#00FF00] text-[#09090b] p-7 pt-20 flex flex-col justify-between relative"
           >
             <div className="anim-stagger-1 font-mono text-xs font-bold uppercase tracking-widest">
               @{hero.username} • 2026 EDITION
@@ -287,15 +423,24 @@ export function StoryDeckModal({
             className="w-full h-full bg-[#38e54d] text-[#09090b] p-7 pt-20 flex flex-col justify-between relative overflow-hidden"
           >
             <div className="mt-4">
-              <div className="anim-stagger-1 inline-block p-1.5 bg-white rounded-3xl shadow-lg -rotate-3 mb-6">
-                <img
-                  src={hero.avatar_url}
-                  alt={hero.username}
-                  className="w-24 h-24 rounded-2xl object-cover"
-                />
+              <div className="anim-stagger-1 relative z-30 inline-block p-1.5 bg-white rounded-3xl shadow-lg -rotate-3 mb-6">
+                <GhLink username={hero.username} className="relative z-30 block">
+                  <img
+                    src={hero.avatar_url}
+                    alt={hero.username}
+                    className="w-24 h-24 rounded-2xl object-cover"
+                  />
+                </GhLink>
               </div>
-              <h2 className="anim-stagger-2 font-display text-[clamp(1.25rem,5.5vw,2rem)] font-extrabold tracking-tight leading-tight mb-3 break-words">
-                Hey, @{hero.username}
+              <h2 className="anim-stagger-2 relative z-30 font-display text-[clamp(1.2rem,5.4vw,1.95rem)] font-extrabold tracking-tight leading-tight mb-3 break-words max-w-full">
+                Hey,{' '}
+                <GhLink
+                  username={hero.username}
+                  arrow
+                  className="relative z-30 inline hover:underline hover:decoration-2 hover:underline-offset-4"
+                >
+                  @{hero.username}
+                </GhLink>
               </h2>
               <p className="anim-stagger-3 text-lg font-bold leading-snug">
                 You shipped {hero.commits_2026} commits across {hero.public_repos}{' '}
@@ -314,17 +459,17 @@ export function StoryDeckModal({
             key={`${hero.username}-2`}
             className="w-full h-full bg-[#2b35ff] text-white p-7 pt-20 flex flex-col justify-between"
           >
-            <div className="anim-stagger-1 font-mono text-xs font-bold uppercase tracking-widest text-[#ccff33]">
+            <div className="anim-stagger-1 font-mono text-xs font-bold uppercase tracking-widest text-[#00FF00]">
               2026 SHIPPING OUTPUT
             </div>
             <div>
-              <div className="anim-stagger-2 font-display text-[6.5rem] sm:text-[8rem] font-extrabold text-[#ccff33] tracking-tighter leading-[0.88] mb-3">
+              <div className="anim-stagger-2 font-display text-[6.5rem] sm:text-[8rem] font-extrabold text-[#00FF00] tracking-tighter leading-[0.88] mb-3">
                 {hero.commits_2026}
               </div>
               <div className="anim-stagger-3 font-display text-2xl font-extrabold mb-6">
                 commits shipped.
               </div>
-              <div className="anim-stagger-4 inline-block px-3.5 py-1.5 rounded-full bg-[#09090b] text-[#ccff33] font-mono text-xs font-bold uppercase">
+              <div className="anim-stagger-4 inline-block px-3.5 py-1.5 rounded-full bg-[#09090b] text-[#00FF00] font-mono text-xs font-bold uppercase">
                 TOP WEAPON: {hero.top_language}
               </div>
             </div>
@@ -332,9 +477,8 @@ export function StoryDeckModal({
               {Array.from({ length: 10 }).map((_, i) => (
                 <div
                   key={i}
-                  className={`flex-1 h-4 rounded-md bg-[#ccff33] ${
-                    i < 9 ? 'mr-1' : ''
-                  }`}
+                  className={`flex-1 h-4 rounded-md bg-[#00FF00] ${i < 9 ? 'mr-1' : ''
+                    }`}
                 />
               ))}
             </div>
@@ -354,7 +498,7 @@ export function StoryDeckModal({
               YOUR 2026 RPG CLASS
             </div>
             <div>
-              <h2 className="anim-stagger-2 font-display text-[clamp(1.55rem,6.5vw,2.6rem)] font-extrabold uppercase leading-[1.08] mb-3 break-normal">
+              <h2 className="anim-stagger-2 font-display text-[clamp(1.5rem,6.4vw,2.5rem)] font-extrabold uppercase leading-[1.08] mb-3 break-normal">
                 {hero.hero_class}
               </h2>
               <p className="anim-stagger-3 text-lg font-bold italic">
@@ -456,29 +600,10 @@ export function StoryDeckModal({
             <div className="anim-stagger-2 p-5 rounded-2xl bg-[#09090b] text-white">
               <p className="text-base font-bold leading-relaxed">{hero.roast}</p>
             </div>
-            <div className="anim-stagger-3 space-y-2.5">
+            <div className="anim-stagger-3 relative z-30 space-y-2.5">
               <div className="p-4 rounded-2xl bg-white text-[#09090b] font-mono text-xs font-bold">
                 2027 QUEST PROPHECY: {hero.quest_2027}
               </div>
-              <button
-                type="button"
-                onClick={(e) => {
-                  e.stopPropagation()
-                  void acceptQuest()
-                }}
-                disabled={questAccepted || acceptingQuest}
-                className={`relative z-30 w-full py-2.5 rounded-full font-mono text-xs font-bold uppercase cursor-pointer ${
-                  questAccepted
-                    ? 'bg-[#ccff33] text-[#09090b]'
-                    : 'bg-[#09090b] text-white hover:bg-zinc-900'
-                }`}
-              >
-                {questAccepted
-                  ? '2027 Quest Accepted ✓'
-                  : acceptingQuest
-                    ? 'Pledging...'
-                    : 'Accept 2027 Quest ⚔️'}
-              </button>
             </div>
           </div>
         )}
@@ -502,7 +627,7 @@ export function StoryDeckModal({
               </span>
             </div>
 
-            {/* Card Style Preview */}
+            {/* Card Style Carousel */}
             <div
               className="anim-stagger-1"
               onTouchStart={(e) => setTouchStartX(e.touches[0].clientX)}
@@ -510,274 +635,83 @@ export function StoryDeckModal({
                 if (touchStartX === null) return
                 const dx = e.changedTouches[0].clientX - touchStartX
                 if (Math.abs(dx) > 40) {
-                  const idx = STYLES.indexOf(cardStyle)
-                  const nextIdx =
-                    dx < 0
-                      ? (idx + 1) % STYLES.length
-                      : (idx - 1 + STYLES.length) % STYLES.length
-                  setCardStyle(STYLES[nextIdx])
+                  cycleStyle(dx < 0 ? 1 : -1)
                 }
                 setTouchStartX(null)
               }}
             >
-              {cardStyle === 'BENTO' && (
-                <div className="border border-zinc-800 bg-[#141418] rounded-3xl p-4">
-                  <div className="flex items-center mb-3">
-                    <img
-                      src={hero.avatar_url}
-                      alt={hero.username}
-                      className="w-11 h-11 rounded-2xl border border-zinc-700 mr-3 object-cover shrink-0"
-                    />
-                    <div className="min-w-0">
-                      <div className="text-base font-black leading-tight">
-                        My 2026
-                      </div>
-                      <div className="flex flex-wrap items-center mt-0.5">
-                        <span className="font-mono text-[11px] text-zinc-400 mr-2">
-                          @{hero.username}
-                        </span>
-                        <span className="px-2 py-0.5 rounded-full bg-white text-[#09090b] font-mono text-[10px] font-bold">
-                          LVL {hero.level}
-                        </span>
-                      </div>
-                    </div>
-                  </div>
-
-                  <div className="grid grid-cols-2 mb-2">
-                    <div
-                      className="rounded-2xl p-3 mr-1"
-                      style={{
-                        backgroundColor: activeTheme.accent,
-                        color: activeTheme.accentText,
-                      }}
-                    >
-                      <div className="font-mono text-[9px] font-bold uppercase">
-                        COMMITS
-                      </div>
-                      <div className="text-2xl font-black leading-tight mt-0.5">
-                        {hero.commits_2026}
-                      </div>
-                    </div>
-                    <div className="bg-[#ff3898] text-[#09090b] rounded-2xl p-3 ml-1">
-                      <div className="font-mono text-[9px] font-bold uppercase">
-                        CLASS
-                      </div>
-                      <div className="text-sm font-black leading-snug mt-0.5 break-words">
-                        {hero.hero_class}
-                      </div>
-                    </div>
-                  </div>
-
-                  <div className="grid grid-cols-3 mb-2">
-                    <div className="bg-[#cbb2fe] text-[#09090b] rounded-2xl p-2 mr-1">
-                      <div className="font-mono text-[9px] font-bold uppercase">
-                        ATK
-                      </div>
-                      <div className="text-base font-black">{hero.attack}</div>
-                    </div>
-                    <div className="bg-[#ff6319] text-[#09090b] rounded-2xl p-2 mx-0.5">
-                      <div className="font-mono text-[9px] font-bold uppercase">
-                        DEF
-                      </div>
-                      <div className="text-base font-black">{hero.defense}</div>
-                    </div>
-                    <div className="bg-[#2b35ff] text-white rounded-2xl p-2 ml-1">
-                      <div className="font-mono text-[9px] font-bold uppercase">
-                        SPD
-                      </div>
-                      <div className="text-base font-black">{hero.speed}</div>
-                    </div>
-                  </div>
-
-                  <div className="flex items-center justify-between px-3 py-1.5 rounded-full border border-zinc-700 bg-zinc-900 font-mono text-[10px] mb-2">
-                    <span className="text-zinc-400 truncate mr-2">
-                      {hero.signature_weapon}
-                    </span>
-                    <strong style={{ color: activeTheme.accent }}>
-                      {hero.xp.toLocaleString()} XP
-                    </strong>
-                  </div>
-
-                  <div className="flex items-center justify-between font-mono text-[9px] text-zinc-500">
-                    <span>commit-quest.netlify.app</span>
-                    <span className="text-zinc-300 font-bold">
-                      POWERED BY NETLIFY
-                    </span>
-                  </div>
+              <div className="relative overflow-hidden">
+                <div className="relative z-10 mx-auto w-[82%]">
+                  <HeroCardPreview
+                    hero={hero}
+                    style={cardStyle}
+                    theme={activeTheme}
+                  />
                 </div>
-              )}
-
-              {cardStyle === 'POSTER' && (
-                <div
-                  className="rounded-3xl p-4"
-                  style={{
-                    backgroundColor: activeTheme.accent,
-                    color: activeTheme.accentText,
-                  }}
+                <div className="pointer-events-none absolute left-0 top-0 z-0 w-[82%] -translate-x-[64%] scale-90 opacity-45">
+                  <HeroCardPreview
+                    hero={hero}
+                    style={
+                      STYLES[(styleIndex - 1 + STYLES.length) % STYLES.length]
+                    }
+                    theme={activeTheme}
+                  />
+                </div>
+                <div className="pointer-events-none absolute right-0 top-0 z-0 w-[82%] translate-x-[64%] scale-90 opacity-45">
+                  <HeroCardPreview
+                    hero={hero}
+                    style={STYLES[(styleIndex + 1) % STYLES.length]}
+                    theme={activeTheme}
+                  />
+                </div>
+                <button
+                  type="button"
+                  onClick={() => cycleStyle(-1)}
+                  aria-label="Previous card style"
+                  className="absolute left-0 top-1/2 z-20 flex h-8 w-8 -translate-y-1/2 items-center justify-center rounded-full border border-white/15 bg-black/60 text-white backdrop-blur transition-colors hover:border-[#00FF00]"
                 >
-                  <div className="flex items-center mb-4">
-                    <img
-                      src={hero.avatar_url}
-                      alt={hero.username}
-                      className="w-11 h-11 rounded-2xl border-2 border-[#09090b] mr-3 object-cover"
-                    />
-                    <div>
-                      <div className="text-base font-black leading-tight">
-                        My 2026
-                      </div>
-                      <div className="font-mono text-[11px] font-bold opacity-80">
-                        @{hero.username} • LVL {hero.level}
-                      </div>
-                    </div>
-                  </div>
+                  <ChevronLeft className="h-4 w-4" />
+                </button>
+                <button
+                  type="button"
+                  onClick={() => cycleStyle(1)}
+                  aria-label="Next card style"
+                  className="absolute right-0 top-1/2 z-20 flex h-8 w-8 -translate-y-1/2 items-center justify-center rounded-full border border-white/15 bg-black/60 text-white backdrop-blur transition-colors hover:border-[#00FF00]"
+                >
+                  <ChevronRight className="h-4 w-4" />
+                </button>
+              </div>
 
-                  <div className="border-t-2 border-[#09090b] py-2 flex items-center justify-between">
-                    <span className="font-mono text-[10px] font-bold uppercase">
-                      COMMITS
-                    </span>
-                    <span className="text-2xl font-black">
-                      {hero.commits_2026}
-                    </span>
-                  </div>
-                  <div className="border-t-2 border-[#09090b] py-2 flex items-center justify-between">
-                    <span className="font-mono text-[10px] font-bold uppercase mr-2">
-                      CLASS
-                    </span>
-                    <span className="text-sm font-black text-right break-words">
-                      {hero.hero_class}
-                    </span>
-                  </div>
-                  <div className="border-t-2 border-b-2 border-[#09090b] py-2 flex items-center justify-between mb-3">
-                    <span className="font-mono text-[10px] font-bold uppercase">
-                      POWER
-                    </span>
-                    <span className="text-lg font-black">
-                      {hero.xp.toLocaleString()} XP
-                    </span>
-                  </div>
-
-                  <div className="flex items-center justify-between font-mono text-[9px] font-bold">
-                    <span>commit-quest.netlify.app</span>
-                    <span>POWERED BY NETLIFY</span>
-                  </div>
-                </div>
-              )}
-
-              {cardStyle === 'HEADLINE' && (
-                <div className="border border-zinc-800 bg-[#141418] rounded-3xl p-4">
-                  <div className="flex items-center justify-between mb-2">
-                    <span className="font-mono text-[11px] text-zinc-400">
-                      @{hero.username}
-                    </span>
-                    <span className="font-mono text-[10px] text-zinc-500">
-                      2026
-                    </span>
-                  </div>
-                  <div className="text-xs font-bold text-zinc-300">
-                    This year I shipped
-                  </div>
-                  <div
-                    className="text-5xl font-black tracking-tight leading-none my-1"
-                    style={{ color: activeTheme.accent }}
-                  >
-                    {hero.commits_2026}
-                  </div>
-                  <div className="text-sm font-bold mb-3">commits.</div>
-
-                  <div className="grid grid-cols-2 mb-3">
-                    <div
-                      className="rounded-2xl p-2.5 mr-1 mb-1.5"
-                      style={{
-                        backgroundColor: activeTheme.accent,
-                        color: activeTheme.accentText,
-                      }}
-                    >
-                      <div className="font-mono text-[9px] font-bold uppercase">
-                        CLASS
-                      </div>
-                      <div className="text-xs font-black leading-snug break-words">
-                        {hero.hero_class}
-                      </div>
-                    </div>
-                    <div
-                      className="rounded-2xl p-2.5 ml-1 mb-1.5 border"
-                      style={{ borderColor: activeTheme.accent }}
-                    >
-                      <div className="font-mono text-[9px] font-bold uppercase text-zinc-400">
-                        WEAPON
-                      </div>
-                      <div className="text-xs font-bold truncate">
-                        {hero.signature_weapon}
-                      </div>
-                    </div>
-                    <div
-                      className="rounded-2xl p-2.5 mr-1 border"
-                      style={{ borderColor: activeTheme.accent }}
-                    >
-                      <div className="font-mono text-[9px] font-bold uppercase text-zinc-400">
-                        POWER
-                      </div>
-                      <div className="text-xs font-bold">LVL {hero.level}</div>
-                    </div>
-                    <div
-                      className="rounded-2xl p-2.5 ml-1"
-                      style={{
-                        backgroundColor: activeTheme.accent,
-                        color: activeTheme.accentText,
-                      }}
-                    >
-                      <div className="font-mono text-[9px] font-bold uppercase">
-                        XP
-                      </div>
-                      <div className="text-xs font-black">
-                        {hero.xp.toLocaleString()}
-                      </div>
-                    </div>
-                  </div>
-
-                  <div className="flex items-center justify-between font-mono text-[9px] text-zinc-500">
-                    <span>commit-quest.netlify.app</span>
-                    <span className="text-zinc-300 font-bold">
-                      POWERED BY NETLIFY
-                    </span>
-                  </div>
-                </div>
-              )}
-
-              {/* Style Switcher Dots & Label */}
-              <div className="flex items-center justify-center mt-2.5">
+              <div className="mt-2.5 flex items-center justify-center">
                 {STYLES.map((st) => (
                   <button
                     key={st}
                     type="button"
                     onClick={() => setCardStyle(st)}
-                    className={`h-1.5 rounded-full transition-all mr-1.5 last:mr-0 cursor-pointer ${
-                      cardStyle === st
+                    className={`mr-1.5 h-1.5 rounded-full transition-all last:mr-0 cursor-pointer ${cardStyle === st
                         ? 'w-5 bg-white'
                         : 'w-1.5 bg-zinc-600 hover:bg-zinc-400'
-                    }`}
+                      }`}
                     aria-label={st}
                   />
                 ))}
               </div>
-              <div className="text-center font-mono text-[10px] text-zinc-400 mt-1">
+              <div className="mt-1 text-center font-mono text-[10px] text-zinc-400">
                 {cardStyle}
               </div>
 
-              {/* 5 Theme Swatches */}
-              <div className="flex items-center justify-center mt-2">
-                {CARD_THEMES.map((t, idx) => (
+              <div className="mt-2 flex items-center justify-center">
+                {CARD_THEMES.map((theme, index) => (
                   <button
-                    key={t.id}
+                    key={theme.id}
                     type="button"
-                    onClick={() => setThemeIndex(idx)}
-                    aria-label={t.name}
-                    className={`w-6 h-6 rounded-full mr-2 last:mr-0 cursor-pointer transition-transform ${
-                      themeIndex === idx
-                        ? 'ring-2 ring-white ring-offset-2 ring-offset-[#09090b] scale-110'
+                    onClick={() => setThemeIndex(index)}
+                    aria-label={theme.name}
+                    className={`mr-2 h-6 w-6 rounded-full last:mr-0 cursor-pointer transition-transform ${themeIndex === index
+                        ? 'scale-110 ring-2 ring-white ring-offset-2 ring-offset-[#09090b]'
                         : ''
-                    }`}
-                    style={{ backgroundColor: t.accent }}
+                      }`}
+                    style={{ backgroundColor: theme.accent }}
                   />
                 ))}
               </div>
@@ -806,18 +740,35 @@ export function StoryDeckModal({
                 </button>
               </div>
 
-              <div className="flex items-center justify-between font-mono text-[10px] text-zinc-400 px-1">
+              <div className="flex flex-wrap items-center justify-between font-mono text-[10px] text-zinc-400">
                 <button
                   type="button"
-                  onClick={() => setSlide(0)}
-                  className="hover:text-white cursor-pointer"
+                  onClick={() => {
+                    setSlide(0)
+                    setSlideElapsedMs(0)
+                  }}
+                  className="mb-1 mr-2 rounded-full border border-white/15 px-3 py-1.5 hover:border-white hover:text-white cursor-pointer"
                 >
                   ↻ REPLAY
                 </button>
                 <button
                   type="button"
+                  onClick={() => setDrawer('year')}
+                  className="mb-1 mr-2 rounded-full border border-white/15 px-3 py-1.5 hover:border-white hover:text-white cursor-pointer"
+                >
+                  YOU VS 2025 ↑
+                </button>
+                <GhLink
+                  username={hero.username}
+                  arrow
+                  className="mb-1 mr-2 rounded-full border border-white/15 px-3 py-1.5 hover:border-white hover:text-white"
+                >
+                  GITHUB
+                </GhLink>
+                <button
+                  type="button"
                   onClick={() => onBattleHero(hero.username)}
-                  className="hover:text-[#ccff33] font-bold cursor-pointer flex items-center"
+                  className="mb-1 flex items-center rounded-full border border-[#00FF00]/40 px-3 py-1.5 font-bold text-[#00FF00] hover:bg-[#00FF00] hover:text-[#09090b] cursor-pointer"
                 >
                   <Sword className="w-3 h-3 mr-1" />
                   VS A FRIEND →
@@ -861,13 +812,11 @@ export function StoryDeckModal({
                       key={opt.id}
                       type="button"
                       onClick={() => setAspect(opt.id)}
-                      className={`p-2 rounded-2xl border text-center cursor-pointer ${
-                        i < 2 ? 'mr-1.5' : ''
-                      } ${
-                        aspect === opt.id
+                      className={`p-2 rounded-2xl border text-center cursor-pointer ${i < 2 ? 'mr-1.5' : ''
+                        } ${aspect === opt.id
                           ? 'bg-[#09090b] text-white border-[#09090b]'
                           : 'bg-white text-[#09090b] border-zinc-300'
-                      }`}
+                        }`}
                     >
                       <div className="font-bold text-xs">{opt.label}</div>
                       <div className="font-mono text-[8px] opacity-75">
@@ -898,7 +847,7 @@ export function StoryDeckModal({
                     link.href = canvas.toDataURL('image/png')
                     link.click()
                   }}
-                  className="w-full py-2.5 rounded-full bg-[#09090b] text-[#ccff33] font-mono text-xs font-bold uppercase mb-2 cursor-pointer"
+                  className="w-full py-2.5 rounded-full bg-[#09090b] text-[#00FF00] font-mono text-xs font-bold uppercase mb-2 cursor-pointer"
                 >
                   Download {aspect} image
                 </button>
@@ -1006,9 +955,8 @@ export function StoryDeckModal({
                       href={s.url}
                       target="_blank"
                       rel="noreferrer"
-                      className={`py-1.5 rounded-full border border-[#09090b] bg-white hover:bg-[#09090b] hover:text-white text-center font-mono text-[11px] font-bold mb-1.5 ${
-                        i % 3 !== 2 ? 'mr-1.5' : ''
-                      }`}
+                      className={`py-1.5 rounded-full border border-[#09090b] bg-white hover:bg-[#09090b] hover:text-white text-center font-mono text-[11px] font-bold mb-1.5 ${i % 3 !== 2 ? 'mr-1.5' : ''
+                        }`}
                     >
                       {s.name}
                     </a>
@@ -1018,7 +966,7 @@ export function StoryDeckModal({
                 <button
                   type="button"
                   onClick={() => void copyShareLink()}
-                  className="w-full py-2.5 rounded-full bg-[#09090b] text-[#ccff33] font-mono text-xs font-bold uppercase mb-3 cursor-pointer"
+                  className="w-full py-2.5 rounded-full bg-[#09090b] text-[#00FF00] font-mono text-xs font-bold uppercase mb-3 cursor-pointer"
                 >
                   {copied ? 'Copied!' : 'Copy link'}
                 </button>
@@ -1039,7 +987,7 @@ export function StoryDeckModal({
                       setCopiedReadme(true)
                       setTimeout(() => setCopiedReadme(false), 2000)
                     }}
-                    className="px-3 py-2 rounded-2xl bg-[#09090b] text-[#ccff33] font-mono text-[10px] font-bold uppercase cursor-pointer shrink-0"
+                    className="px-3 py-2 rounded-2xl bg-[#09090b] text-[#00FF00] font-mono text-[10px] font-bold uppercase cursor-pointer shrink-0"
                   >
                     {copiedReadme ? 'Copied' : 'Copy'}
                   </button>

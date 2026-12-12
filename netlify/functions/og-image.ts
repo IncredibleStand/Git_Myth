@@ -82,7 +82,7 @@ export default async function handler(req: Request): Promise<Response> {
   const classText = escapeXml(hero.hero_class)
 
   const contribBlocks = Array.from({ length: 12 }, (_, i) => {
-    const colors = ['#15803d', '#22c55e', '#86efac', '#ccff33']
+    const colors = ['#15803d', '#22c55e', '#86efac', '#00FF00']
     const c = colors[(i * 3 + hero.level) % colors.length]
     return `<rect x="${48 + i * 28}" y="445" width="22" height="22" rx="6" fill="${c}" />`
   }).join('')
@@ -92,24 +92,24 @@ export default async function handler(req: Request): Promise<Response> {
   <rect x="20" y="20" width="1160" height="590" rx="28" fill="#09090b" stroke="#27272a" stroke-width="2" />
 
   <!-- Left Column -->
-  <rect x="48" y="52" width="76" height="76" rx="20" fill="#ccff33" />
+  <rect x="48" y="52" width="76" height="76" rx="20" fill="#00FF00" />
   <text x="86" y="101" text-anchor="middle" font-family="monospace" font-weight="900" font-size="30" fill="#09090b">${escapeXml(hero.username.slice(0, 2).toUpperCase())}</text>
 
   <rect x="142" y="72" width="110" height="34" rx="17" fill="#fafafa" />
   <text x="197" y="94" text-anchor="middle" font-family="monospace" font-weight="900" font-size="14" fill="#09090b">LVL ${hero.level}</text>
 
   <text x="48" y="220" font-family="sans-serif" font-weight="900" font-size="76" fill="#fafafa">My</text>
-  <text x="48" y="294" font-family="sans-serif" font-weight="900" font-size="76" fill="#ccff33">2026</text>
+  <text x="48" y="294" font-family="sans-serif" font-weight="900" font-size="76" fill="#00FF00">2026</text>
 
   <text x="48" y="346" font-family="monospace" font-weight="700" font-size="22" fill="#a1a1aa">${handleText}</text>
 
   ${contribBlocks}
 
   <text x="48" y="546" font-family="monospace" font-weight="700" font-size="15" fill="#71717a">commit-quest.netlify.app</text>
-  <text x="48" y="572" font-family="monospace" font-weight="700" font-size="15" fill="#fafafa">POWERED BY NETLIFY</text>
+  <text x="1152" y="572" text-anchor="end" font-family="monospace" font-weight="700" font-size="15" fill="#fafafa">POWERED BY NETLIFY</text>
 
   <!-- Right Column Bento Grid -->
-  <rect x="460" y="52" width="336" height="190" rx="26" fill="#ccff33" />
+  <rect x="460" y="52" width="336" height="190" rx="26" fill="#00FF00" />
   <text x="488" y="90" font-family="monospace" font-weight="700" font-size="15" fill="#09090b">COMMITS</text>
   <text x="488" y="182" font-family="sans-serif" font-weight="900" font-size="78" fill="#09090b">${hero.commits_2026.toLocaleString()}</text>
   <rect x="488" y="206" width="18" height="14" rx="4" fill="#09090b" opacity="0.25" />

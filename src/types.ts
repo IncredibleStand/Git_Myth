@@ -1,3 +1,12 @@
+export interface YearStats {
+  commits: number
+  longest_streak: number
+  active_days: number
+  best_month: string
+  best_day: string
+  stars: number
+}
+
 export interface Hero {
   username: string
   avatar_url: string
@@ -19,6 +28,12 @@ export interface Hero {
   quest_2027: string
   models_used: string[]
   quest_accepted?: boolean
+  longest_streak?: number
+  active_days?: number
+  best_month?: string
+  best_day?: string
+  stars?: number
+  stats_2025?: YearStats
   updated_at?: string
 }
 

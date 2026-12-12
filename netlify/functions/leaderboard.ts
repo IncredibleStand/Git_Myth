@@ -1,5 +1,6 @@
 import { getDatabase } from '@netlify/database'
 import type { Config } from '@netlify/functions'
+import { deriveHeroStats } from '../shared/hero-stats'
 
 export const config: Config = {
   path: '/api/leaderboard',
@@ -41,11 +42,22 @@ export default async function handler(req: Request): Promise<Response> {
     await db.sql`
       ALTER TABLE developers ADD COLUMN IF NOT EXISTS quest_accepted BOOLEAN DEFAULT FALSE
     `
+    await db.sql`
+      CREATE TABLE IF NOT EXISTS battles (
+        id SERIAL PRIMARY KEY,
+        challenger TEXT NOT NULL REFERENCES developers(username) ON DELETE CASCADE,
+        opponent TEXT NOT NULL REFERENCES developers(username) ON DELETE CASCADE,
+        winner TEXT NOT NULL,
+        commentary TEXT NOT NULL,
+        created_at TIMESTAMPTZ DEFAULT NOW()
+      )
+    `
 
     const [developers, recentBattles, statsRows] = await Promise.all([
       db.sql`
         SELECT username, avatar_url, name, hero_class, hero_title, level, xp,
                attack, defense, speed, top_language, commits_2026,
+               public_repos, followers,
                COALESCE(quest_accepted, FALSE) AS quest_accepted
         FROM developers
         ORDER BY xp DESC
@@ -74,9 +86,22 @@ export default async function handler(req: Request): Promise<Response> {
       `,
     ])
 
+    const enrichedDevelopers = (
+      developers as Array<Record<string, unknown>>
+    ).map((dev) => {
+      const extra = deriveHeroStats({
+        username: String(dev.username ?? ''),
+        commits2026: Number(dev.commits_2026) || 0,
+        publicRepos: Number(dev.public_repos) || 0,
+        followers: Number(dev.followers) || 0,
+      })
+      return { ...dev, ...extra }
+    })
+
     return Response.json({
-      developers,
+      developers: enrichedDevelopers,
       recent_battles: recentBattles,
+      battles: recentBattles,
       stats: statsRows[0] || { total_heroes: 0, total_battles: 0 },
     })
   } catch (err) {

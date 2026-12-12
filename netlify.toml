@@ -7,13 +7,19 @@
   node_bundler = "esbuild"
 
 [[redirects]]
+  from = "/api/quest"
+  to = "/.netlify/functions/quest"
+  status = 200
+  force = true
+
+[[redirects]]
   from = "/og/hero/:username.png"
-  to = "/api/og?user=:username"
+  to = "/api/og?user=:username&v=3"
   status = 200
 
 [[redirects]]
   from = "/og/battle/:challenger/:opponent.png"
-  to = "/api/og?challenger=:challenger&opponent=:opponent"
+  to = "/api/og?challenger=:challenger&opponent=:opponent&v=3"
   status = 200
 
 [[redirects]]

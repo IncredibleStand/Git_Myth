@@ -10,6 +10,13 @@ export type AvatarState =
 
 export type AvatarSide = 'left' | 'right'
 
+export type Archetype =
+  | 'netrunner'
+  | 'paladin'
+  | 'chronomancer'
+  | 'mecha'
+  | 'ronin'
+
 export interface AvatarHero {
   username: string
   avatar_url: string
@@ -25,18 +32,9 @@ interface HeroAvatarSvgProps {
   state?: AvatarState
   side?: AvatarSide
   variant?: 'full' | 'crest'
+  alt?: boolean
   className?: string
 }
-
-type Archetype =
-  | 'netrunner'
-  | 'paladin'
-  | 'chronomancer'
-  | 'duelist'
-  | 'ranger'
-  | 'wanderer'
-
-type WeaponKind = 'blade' | 'daggers' | 'staff' | 'hammer'
 
 interface Palette {
   primary: string
@@ -68,27 +66,31 @@ const PALETTES: Record<Archetype, Palette> = {
     cloth: '#241b34',
     glow: '#cbb2fe',
   },
-  duelist: {
-    primary: '#ff3898',
-    secondary: '#ff6319',
-    armor: '#1a1014',
-    cloth: '#2a1520',
-    glow: '#ff3898',
-  },
-  ranger: {
+  mecha: {
     primary: '#38e54d',
     secondary: '#2b35ff',
     armor: '#0f1a16',
     cloth: '#10201a',
     glow: '#38e54d',
   },
-  wanderer: {
-    primary: '#ccff33',
-    secondary: '#cbb2fe',
-    armor: '#141418',
-    cloth: '#1b1b22',
-    glow: '#ccff33',
+  ronin: {
+    primary: '#ff3898',
+    secondary: '#ff6319',
+    armor: '#1a1014',
+    cloth: '#2a1520',
+    glow: '#ff3898',
   },
+}
+
+function paletteFor(archetype: Archetype, alt: boolean): Palette {
+  const base = PALETTES[archetype]
+  if (!alt) return base
+  return {
+    ...base,
+    primary: base.secondary,
+    secondary: base.primary,
+    glow: base.secondary,
+  }
 }
 
 export function resolveArchetype(hero: AvatarHero): Archetype {
@@ -96,204 +98,311 @@ export function resolveArchetype(hero: AvatarHero): Archetype {
   if (/javascript|typescript|react|next|node|deno|vue|svelte|\bjs\b|\bts\b/.test(text)) {
     return 'netrunner'
   }
-  if (/rust|\bc\b|\bgo\b|golang|zig|solidity|haskell/.test(text)) {
+  if (/rust|\bc\b|c\+\+|golang|\bgo\b|zig|solidity|haskell/.test(text)) {
     return 'paladin'
   }
-  if (/python|jupyter|django|flask|pandas|ml\b|data/.test(text)) {
+  if (/python|jupyter|django|flask|pandas|\bml\b|\bai\b|data/.test(text)) {
     return 'chronomancer'
   }
-  if (/ruby|php|rails|elixir|perl/.test(text)) {
-    return 'duelist'
+  if (/shell|bash|zsh|devops|docker|kubernetes|terraform|system|infra|ops/.test(text)) {
+    return 'mecha'
   }
-  if (/swift|kotlin|java|android|dart|flutter/.test(text)) {
-    return 'ranger'
-  }
-  return 'wanderer'
+  return 'ronin'
 }
 
-function resolveWeapon(signature: string): WeaponKind {
-  const text = signature.toLowerCase()
-  if (/dagger|fang|twin|shard|needle|razor/.test(text)) return 'daggers'
-  if (/staff|wand|rod|scepter|orb|tome|grimoire/.test(text)) return 'staff'
-  if (/hammer|maul|axe|gauntlet|fist|bludgeon/.test(text)) return 'hammer'
-  return 'blade'
-}
-
-function Head({ archetype, palette }: { archetype: Archetype; palette: Palette }) {
-  if (archetype === 'chronomancer') {
-    return (
-      <g>
-        <path
-          d="M96 142 Q88 96 120 80 Q152 96 144 142 Q132 152 120 150 Q108 152 96 142 Z"
-          fill={palette.cloth}
-          stroke={palette.primary}
-          strokeWidth="1.5"
-          opacity="0.95"
-        />
-        <path
-          d="M102 120 Q120 112 138 120 L134 134 Q120 142 106 134 Z"
-          fill="#05050a"
-          stroke={palette.secondary}
-          strokeWidth="1"
-        />
-        <circle cx="112" cy="124" r="3" fill={palette.primary} className="cq-eye" />
-        <circle cx="128" cy="124" r="3" fill={palette.primary} className="cq-eye" />
-        <circle cx="120" cy="86" r="5" fill={palette.secondary} opacity="0.8" />
-      </g>
-    )
-  }
-
-  if (archetype === 'paladin') {
-    return (
-      <g>
-        <path
-          d="M98 140 Q92 96 120 82 Q148 96 142 140 L132 148 L108 148 Z"
-          fill={palette.armor}
-          stroke={palette.primary}
-          strokeWidth="2"
-        />
-        <path
-          d="M120 82 C116 62 126 50 142 42 C134 60 136 72 128 84 Z"
-          fill={palette.secondary}
-          opacity="0.9"
-        />
-        <path
-          d="M104 116 L136 116 L132 130 Q120 138 108 130 Z"
-          fill="#05050a"
-          stroke={palette.primary}
-          strokeWidth="1"
-        />
-        <circle cx="113" cy="121" r="2.5" fill={palette.glow} />
-        <circle cx="127" cy="121" r="2.5" fill={palette.glow} />
-        <path d="M120 96 L124 104 L120 112 L116 104 Z" fill={palette.primary} />
-      </g>
-    )
-  }
-
-  if (archetype === 'netrunner') {
-    return (
-      <g>
-        <path
-          d="M94 140 Q86 92 120 78 Q154 92 146 140 Q134 150 120 148 Q106 150 94 140 Z"
-          fill={palette.cloth}
-          stroke={palette.primary}
-          strokeWidth="1.5"
-        />
-        <path
-          d="M100 114 Q120 104 140 114 L136 130 Q120 138 104 130 Z"
-          fill="#05050a"
-          stroke={palette.primary}
-          strokeWidth="1"
-        />
-        <path d="M104 120 Q120 116 136 120" stroke={palette.glow} strokeWidth="3" opacity="0.9" />
-        <circle cx="112" cy="124" r="2" fill={palette.secondary} />
-        <circle cx="128" cy="124" r="2" fill={palette.secondary} />
-        <path d="M120 80 L120 66" stroke={palette.primary} strokeWidth="2" />
-        <circle cx="120" cy="63" r="4" fill={palette.glow} className="cq-eye" />
-      </g>
-    )
-  }
-
-  if (archetype === 'duelist') {
-    return (
-      <g>
-        <ellipse cx="120" cy="102" rx="46" ry="9" fill={palette.armor} stroke={palette.primary} strokeWidth="1.5" />
-        <path
-          d="M104 104 Q100 128 112 142 L128 142 Q140 128 136 104 Z"
-          fill={palette.cloth}
-          stroke={palette.primary}
-          strokeWidth="1.5"
-        />
-        <path d="M106 120 Q120 112 134 120 L130 132 Q120 138 110 132 Z" fill="#05050a" />
-        <circle cx="114" cy="124" r="2.5" fill={palette.secondary} />
-        <circle cx="126" cy="124" r="2.5" fill={palette.secondary} />
-      </g>
-    )
-  }
-
-  if (archetype === 'ranger') {
-    return (
-      <g>
-        <path
-          d="M98 138 Q94 98 120 84 Q146 98 142 138 Q132 148 120 146 Q108 148 98 138 Z"
-          fill={palette.armor}
-          stroke={palette.primary}
-          strokeWidth="1.5"
-        />
-        <circle cx="111" cy="118" r="7" fill="#05050a" stroke={palette.primary} strokeWidth="1.5" />
-        <circle cx="129" cy="118" r="7" fill="#05050a" stroke={palette.primary} strokeWidth="1.5" />
-        <circle cx="111" cy="118" r="2.5" fill={palette.glow} />
-        <circle cx="129" cy="118" r="2.5" fill={palette.glow} />
-        <path d="M104 132 Q120 140 136 132" stroke={palette.secondary} strokeWidth="2" fill="none" />
-      </g>
-    )
-  }
-
+function CrestAvatar({
+  hero,
+  uid,
+  palette,
+  flip,
+}: {
+  hero: AvatarHero
+  uid: string
+  palette: Palette
+  flip: boolean
+}) {
   return (
     <g>
       <path
-        d="M96 140 Q90 94 120 80 Q150 94 144 140 Q132 150 120 148 Q108 150 96 140 Z"
-        fill={palette.cloth}
+        d="M120 158 L154 170 L150 205 Q120 228 90 205 L86 170 Z"
+        fill="#0a0a0f"
         stroke={palette.primary}
-        strokeWidth="1.5"
+        strokeWidth="2"
       />
-      <path d="M104 118 Q120 110 136 118 L132 132 Q120 140 108 132 Z" fill="#05050a" />
-      <circle cx="113" cy="123" r="2.5" fill={palette.glow} />
-      <circle cx="127" cy="123" r="2.5" fill={palette.glow} />
+      <path
+        d="M120 160 L148 170 L145 200 Q120 218 95 200 L92 170 Z"
+        fill="none"
+        stroke={palette.secondary}
+        strokeWidth="0.8"
+        opacity="0.7"
+      />
+      <circle cx="120" cy="188" r="25" fill="#05050a" stroke={palette.glow} strokeWidth="2" />
+      <g clipPath={`url(#${uid}-avatar)`}>
+        <g transform={flip ? 'translate(240,0) scale(-1,1)' : undefined}>
+          <image
+            href={hero.avatar_url}
+            x="97"
+            y="165"
+            width="46"
+            height="46"
+            preserveAspectRatio="xMidYMid slice"
+          />
+        </g>
+      </g>
+      <circle
+        cx="120"
+        cy="188"
+        r="27"
+        fill="none"
+        stroke={palette.glow}
+        strokeWidth="1"
+        opacity="0.55"
+        className="cq-ring"
+      />
     </g>
   )
 }
 
-function Weapon({
-  kind,
-  palette,
-  uid,
-}: {
-  kind: WeaponKind
-  palette: Palette
-  uid: string
-}) {
-  const fill = `url(#${uid}-weapon)`
-  if (kind === 'staff') {
-    return (
-      <g className="cq-weapon" transform="translate(168 200)">
-        <rect x="-3" y="-116" width="6" height="196" rx="3" fill="#2a2230" stroke={palette.primary} strokeWidth="1.5" />
-        <circle cx="0" cy="-122" r="15" fill={fill} stroke={palette.primary} strokeWidth="2" />
-        <circle cx="0" cy="-122" r="6" fill="#ffffff" opacity="0.85" />
-        <path d="M-14 -122 Q0 -142 14 -122" fill="none" stroke={palette.secondary} strokeWidth="2" />
-        <path d="M-8 -100 L0 -92 L8 -100" fill="none" stroke={palette.primary} strokeWidth="2" />
-      </g>
-    )
-  }
-
-  if (kind === 'hammer') {
-    return (
-      <g className="cq-weapon" transform="translate(168 200)">
-        <rect x="-3.5" y="-66" width="7" height="110" rx="3.5" fill="#2a2230" stroke={palette.primary} strokeWidth="1.5" />
-        <rect x="-28" y="-92" width="56" height="32" rx="11" fill={fill} stroke={palette.primary} strokeWidth="2" />
-        <rect x="-17" y="-101" width="34" height="10" rx="5" fill={palette.secondary} opacity="0.8" />
-        <circle cx="0" cy="-76" r="5" fill={palette.primary} />
-      </g>
-    )
-  }
-
-  if (kind === 'daggers') {
-    return (
-      <g className="cq-weapon" transform="translate(168 200)">
-        <path d="M0 0 L9 -44 L0 -58 L-9 -44 Z" fill={fill} stroke={palette.primary} strokeWidth="1.5" />
-        <path d="M-16 8 L-7 -32 L-16 -46 L-25 -32 Z" fill={fill} stroke={palette.primary} strokeWidth="1.5" opacity="0.85" />
-        <rect x="-5" y="-2" width="10" height="14" rx="5" fill="#1a1a22" stroke={palette.primary} />
-        <rect x="-21" y="6" width="10" height="14" rx="5" fill="#1a1a22" stroke={palette.primary} />
-      </g>
-    )
-  }
-
+function Netrunner({ palette, uid }: { palette: Palette; uid: string }) {
   return (
-    <g className="cq-weapon" transform="translate(168 200)">
-      <rect x="-5" y="-4" width="10" height="26" rx="5" fill="#1a1a22" stroke={palette.primary} strokeWidth="1.5" />
-      <rect x="-15" y="-10" width="30" height="6" rx="3" fill={palette.primary} />
-      <path d="M0 -10 L10 -78 L0 -98 L-10 -78 Z" fill={fill} stroke={palette.primary} strokeWidth="1.5" />
-      <path d="M0 -20 L0 -88" stroke="#ffffff" strokeWidth="1.5" opacity="0.85" />
+    <g>
+      <path
+        className="cq-cape"
+        d="M106 148 C80 158 62 190 56 228 C76 212 90 198 102 184 Z"
+        fill={palette.secondary}
+        opacity="0.85"
+      />
+      <path d="M104 234 L98 302 L118 302 L120 242 Z" fill={`url(#${uid}-armor)`} />
+      <path d="M136 234 L126 302 L146 302 L144 242 Z" fill={`url(#${uid}-armor)`} />
+      <rect x="93" y="296" width="29" height="14" rx="7" fill={palette.armor} stroke={palette.primary} />
+      <rect x="122" y="296" width="29" height="14" rx="7" fill={palette.armor} stroke={palette.primary} />
+
+      <path
+        d="M97 148 L143 148 L150 210 L120 228 L90 210 Z"
+        fill={`url(#${uid}-armor)`}
+        stroke={palette.primary}
+        strokeWidth="1.5"
+      />
+      <path d="M104 160 L136 160 M100 176 L140 176 M98 192 L142 192" stroke={palette.primary} strokeWidth="1" opacity="0.4" />
+      <path d="M96 152 C82 168 76 190 80 214" fill="none" stroke={palette.armor} strokeWidth="12" strokeLinecap="round" />
+      <path d="M144 152 C158 166 164 184 166 198" fill="none" stroke={palette.armor} strokeWidth="12" strokeLinecap="round" />
+      <circle cx="81" cy="215" r="7" fill={palette.armor} stroke={palette.primary} />
+      <circle cx="167" cy="199" r="8" fill={palette.armor} stroke={palette.primary} />
+
+      <path
+        d="M94 138 Q86 92 120 78 Q154 92 146 138 Q132 150 120 148 Q108 150 94 138 Z"
+        fill={palette.cloth}
+        stroke={palette.primary}
+        strokeWidth="1.5"
+      />
+      <path d="M102 112 Q120 104 138 112 L134 128 Q120 136 106 128 Z" fill="#05050a" stroke={palette.primary} />
+      <path d="M104 119 Q120 114 136 119" stroke={palette.glow} strokeWidth="3" opacity="0.9" />
+      <circle cx="112" cy="123" r="2" fill={palette.secondary} />
+      <circle cx="128" cy="123" r="2" fill={palette.secondary} />
+
+      <g className="cq-weapon" transform="translate(167 199)">
+        <path d="M0 0 L8 -38 L0 -50 L-8 -38 Z" fill={`url(#${uid}-weapon)`} stroke={palette.primary} strokeWidth="1.2" />
+        <path d="M-13 6 L-6 -28 L-13 -40 L-20 -28 Z" fill={`url(#${uid}-weapon)`} stroke={palette.primary} strokeWidth="1.2" opacity="0.85" />
+        <rect x="-4" y="-2" width="8" height="12" rx="4" fill="#1a1a22" />
+        <rect x="-17" y="4" width="8" height="12" rx="4" fill="#1a1a22" />
+      </g>
+    </g>
+  )
+}
+
+function Paladin({ palette, uid }: { palette: Palette; uid: string }) {
+  return (
+    <g>
+      <path
+        className="cq-cape"
+        d="M92 150 C62 186 58 252 72 306 L100 294 L120 246 L140 294 L168 306 C182 252 178 186 148 150 Z"
+        fill={palette.cloth}
+        opacity="0.92"
+      />
+      <path d="M98 232 L92 302 L114 302 L116 240 Z" fill={`url(#${uid}-armor)`} stroke={palette.armor} />
+      <path d="M142 232 L128 302 L150 302 L146 240 Z" fill={`url(#${uid}-armor)`} stroke={palette.armor} />
+      <rect x="86" y="294" width="32" height="16" rx="8" fill={palette.armor} stroke={palette.primary} />
+      <rect x="122" y="294" width="32" height="16" rx="8" fill={palette.armor} stroke={palette.primary} />
+
+      <path
+        d="M84 148 Q120 126 156 148 L164 214 Q120 240 76 214 Z"
+        fill={`url(#${uid}-armor)`}
+        stroke={palette.primary}
+        strokeWidth="2"
+      />
+      <path d="M96 162 L144 162 L150 202 Q120 220 90 202 Z" fill="#05050a" opacity="0.35" />
+      <rect x="84" y="212" width="72" height="14" rx="7" fill={palette.armor} stroke={palette.primary} />
+
+      <path d="M66 156 Q44 158 40 180 L56 194 Q74 180 92 172 Z" fill={`url(#${uid}-armor)`} stroke={palette.primary} strokeWidth="1.5" />
+      <path d="M174 156 Q196 158 200 180 L184 194 Q166 180 148 172 Z" fill={`url(#${uid}-armor)`} stroke={palette.primary} strokeWidth="1.5" />
+      <path d="M42 170 L28 156 L50 154 Z" fill={palette.primary} />
+      <path d="M198 170 L212 156 L190 154 Z" fill={palette.primary} />
+
+      <path
+        d="M98 140 Q92 96 120 82 Q148 96 142 140 L132 148 L108 148 Z"
+        fill={palette.armor}
+        stroke={palette.primary}
+        strokeWidth="2"
+      />
+      <path d="M120 82 C116 62 126 50 142 42 C134 60 136 72 128 84 Z" fill={palette.secondary} />
+      <path d="M104 116 L136 116 L132 130 Q120 138 108 130 Z" fill="#05050a" stroke={palette.primary} />
+      <circle cx="113" cy="121" r="2.5" fill={palette.glow} />
+      <circle cx="127" cy="121" r="2.5" fill={palette.glow} />
+      <path d="M120 96 L124 104 L120 112 L116 104 Z" fill={palette.primary} />
+      <path d="M96 112 Q78 96 64 100 Q82 112 88 128 Z" fill={palette.primary} opacity="0.8" />
+      <path d="M144 112 Q162 96 176 100 Q158 112 152 128 Z" fill={palette.primary} opacity="0.8" />
+
+      <path
+        d="M46 168 Q82 158 98 176 L94 262 Q72 286 50 262 Z"
+        fill={`url(#${uid}-armor)`}
+        stroke={palette.primary}
+        strokeWidth="2"
+      />
+      <path d="M72 186 L72 246 M58 204 L86 204" stroke={palette.primary} strokeWidth="5" strokeLinecap="round" />
+      <circle cx="72" cy="204" r="9" fill="none" stroke={palette.secondary} strokeWidth="2" />
+
+      <g className="cq-weapon" transform="translate(176 200) rotate(-8)">
+        <rect x="-5" y="-6" width="10" height="28" rx="5" fill="#1a1a22" stroke={palette.primary} />
+        <rect x="-18" y="-12" width="36" height="8" rx="4" fill={palette.primary} />
+        <path d="M0 -12 L13 -104 L0 -130 L-13 -104 Z" fill={`url(#${uid}-weapon)`} stroke={palette.primary} strokeWidth="1.5" />
+        <path d="M0 -24 L0 -116" stroke="#ffffff" strokeWidth="2" opacity="0.8" />
+      </g>
+    </g>
+  )
+}
+
+function Chronomancer({ palette, uid }: { palette: Palette; uid: string }) {
+  return (
+    <g>
+      <path
+        className="cq-cape"
+        d="M92 148 Q60 210 54 318 L186 318 Q180 210 148 148 Q120 132 92 148 Z"
+        fill={palette.cloth}
+        stroke={palette.primary}
+        strokeWidth="1.5"
+      />
+      <path d="M84 318 Q120 292 156 318 Z" fill={palette.armor} />
+      <path d="M92 160 Q120 148 148 160 L142 238 Q120 252 98 238 Z" fill={`url(#${uid}-armor)`} stroke={palette.secondary} strokeWidth="1" />
+      <path d="M96 158 C80 176 68 202 62 232 L78 240 C82 210 92 184 104 168 Z" fill={`url(#${uid}-armor)`} />
+      <path d="M144 158 C160 176 170 196 174 214 L160 222 C156 198 148 180 136 168 Z" fill={`url(#${uid}-armor)`} />
+
+      <path
+        d="M88 144 Q84 104 120 88 Q156 104 152 144 Q136 156 120 154 Q104 156 88 144 Z"
+        fill={palette.cloth}
+        stroke={palette.primary}
+        strokeWidth="1.5"
+      />
+      <path d="M120 88 L96 44 Q120 26 144 44 Z" fill={palette.cloth} stroke={palette.primary} strokeWidth="1.5" />
+      <ellipse cx="120" cy="94" rx="46" ry="9" fill={palette.armor} stroke={palette.primary} />
+      <path d="M102 118 Q120 110 138 118 L134 134 Q120 142 106 134 Z" fill="#05050a" />
+      <circle cx="112" cy="124" r="3" fill={palette.glow} className="cq-eye" />
+      <circle cx="128" cy="124" r="3" fill={palette.glow} className="cq-eye" />
+      <circle cx="120" cy="48" r="6" fill={palette.secondary} opacity="0.85" />
+
+      <g className="cq-rune" transform="translate(70 120)">
+        <circle r="12" fill="none" stroke={palette.primary} strokeWidth="1.5" />
+        <path d="M0 -7 L6 4 L-6 4 Z" fill={palette.primary} />
+      </g>
+      <g className="cq-rune" transform="translate(188 158)">
+        <circle r="9" fill="none" stroke={palette.secondary} strokeWidth="1.5" />
+        <path d="M0 -5 L4 3 L-4 3 Z" fill={palette.secondary} />
+      </g>
+
+      <g className="cq-weapon" transform="translate(174 218)">
+        <rect x="-3" y="-128" width="6" height="196" rx="3" fill="#2a2230" stroke={palette.primary} strokeWidth="1.5" />
+        <circle cx="0" cy="-134" r="16" fill={`url(#${uid}-weapon)`} stroke={palette.primary} strokeWidth="2" />
+        <circle cx="0" cy="-134" r="6" fill="#ffffff" opacity="0.85" />
+        <path d="M-14 -134 Q0 -154 14 -134" fill="none" stroke={palette.secondary} strokeWidth="2" />
+      </g>
+    </g>
+  )
+}
+
+function Mecha({ palette, uid }: { palette: Palette; uid: string }) {
+  return (
+    <g>
+      <path d="M96 232 L90 300 L116 300 L118 240 Z" fill={`url(#${uid}-armor)`} stroke={palette.primary} />
+      <path d="M144 232 L130 300 L156 300 L150 240 Z" fill={`url(#${uid}-armor)`} stroke={palette.primary} />
+      <rect x="86" y="294" width="34" height="16" rx="7" fill={palette.armor} stroke={palette.primary} />
+      <rect x="126" y="294" width="34" height="16" rx="7" fill={palette.armor} stroke={palette.primary} />
+      <circle cx="108" cy="262" r="7" fill={palette.secondary} opacity="0.7" />
+      <circle cx="138" cy="262" r="7" fill={palette.secondary} opacity="0.7" />
+
+      <path
+        d="M86 146 L154 146 L162 216 L120 236 L78 216 Z"
+        fill={`url(#${uid}-armor)`}
+        stroke={palette.primary}
+        strokeWidth="2"
+      />
+      <rect x="94" y="160" width="52" height="40" rx="10" fill="#05050a" stroke={palette.primary} />
+      <circle cx="110" cy="180" r="5" fill={palette.glow} className="cq-eye" />
+      <circle cx="130" cy="180" r="5" fill={palette.glow} className="cq-eye" />
+      <rect x="92" y="210" width="56" height="10" rx="5" fill={palette.secondary} opacity="0.8" />
+
+      <path d="M84 150 L52 160 L48 196 L74 206 L94 178 Z" fill={`url(#${uid}-armor)`} stroke={palette.primary} strokeWidth="2" />
+      <path d="M156 150 L188 160 L192 196 L166 206 L146 178 Z" fill={`url(#${uid}-armor)`} stroke={palette.primary} strokeWidth="2" />
+      <path d="M52 150 L38 132 L62 138 Z" fill={palette.secondary} />
+      <path d="M188 150 L202 132 L178 138 Z" fill={palette.secondary} />
+
+      <path
+        d="M98 138 Q96 98 120 86 Q144 98 142 138 L132 146 L108 146 Z"
+        fill={palette.armor}
+        stroke={palette.primary}
+        strokeWidth="2"
+      />
+      <path d="M104 116 L136 116 L132 130 Q120 138 108 130 Z" fill="#05050a" stroke={palette.primary} />
+      <circle cx="113" cy="121" r="2.5" fill={palette.glow} />
+      <circle cx="127" cy="121" r="2.5" fill={palette.glow} />
+      <path d="M120 86 L120 66" stroke={palette.primary} strokeWidth="2" />
+      <circle cx="120" cy="63" r="4" fill={palette.glow} />
+
+      <g className="cq-weapon" transform="translate(178 196)">
+        <rect x="-12" y="-14" width="24" height="58" rx="10" fill={palette.armor} stroke={palette.primary} strokeWidth="2" />
+        <rect x="-6" y="-30" width="12" height="20" rx="5" fill={palette.secondary} />
+        <circle cx="0" cy="26" r="9" fill={`url(#${uid}-weapon)`} stroke={palette.primary} strokeWidth="1.5" />
+      </g>
+      <path d="M70 228 L60 252 L76 258 L86 236 Z" fill={palette.armor} stroke={palette.primary} />
+    </g>
+  )
+}
+
+function Ronin({ palette, uid }: { palette: Palette; uid: string }) {
+  return (
+    <g>
+      <path
+        className="cq-cape"
+        d="M96 150 C72 180 64 236 70 304 L100 292 L120 248 L140 292 L170 304 C176 236 168 180 144 150 Z"
+        fill={palette.cloth}
+        opacity="0.9"
+      />
+      <path d="M102 232 L96 300 L118 300 L120 240 Z" fill={`url(#${uid}-armor)`} />
+      <path d="M138 232 L126 300 L148 300 L144 240 Z" fill={`url(#${uid}-armor)`} />
+      <rect x="92" y="294" width="30" height="15" rx="7" fill={palette.armor} stroke={palette.primary} />
+      <rect x="122" y="294" width="30" height="15" rx="7" fill={palette.armor} stroke={palette.primary} />
+
+      <path d="M92 146 L148 146 L156 210 L120 228 L84 210 Z" fill={`url(#${uid}-armor)`} stroke={palette.primary} strokeWidth="1.5" />
+      <path d="M90 212 L150 212 L146 238 L120 246 L94 238 Z" fill={palette.armor} stroke={palette.primary} />
+      {[0, 1, 2].map((row) => (
+        <g key={row}>
+          <path d={`M${94 + row * 2} ${218 + row * 9} L${146 - row * 2} ${218 + row * 9}`} stroke={palette.primary} strokeWidth="2" opacity="0.6" />
+        </g>
+      ))}
+      <path d="M96 160 L144 160 L148 190 L120 202 L92 190 Z" fill={palette.secondary} opacity="0.35" />
+      <path d="M96 152 C82 166 76 186 78 206" fill="none" stroke={palette.armor} strokeWidth="12" strokeLinecap="round" />
+      <path d="M144 152 C158 164 164 180 166 196" fill="none" stroke={palette.armor} strokeWidth="12" strokeLinecap="round" />
+
+      <ellipse cx="120" cy="96" rx="54" ry="10" fill={palette.armor} stroke={palette.primary} strokeWidth="1.5" />
+      <path d="M120 96 L84 96 L120 44 L156 96 Z" fill={palette.cloth} stroke={palette.primary} strokeWidth="1.5" />
+      <path d="M106 118 Q120 108 134 118 L130 134 Q120 142 110 134 Z" fill="#05050a" />
+      <circle cx="114" cy="123" r="2.5" fill={palette.glow} />
+      <circle cx="126" cy="123" r="2.5" fill={palette.glow} />
+      <path d="M104 138 Q120 146 136 138" fill="none" stroke={palette.secondary} strokeWidth="2" />
+
+      <g className="cq-weapon" transform="translate(166 198)">
+        <rect x="-4" y="-4" width="8" height="26" rx="4" fill="#1a1a22" stroke={palette.primary} />
+        <path d="M0 -4 Q34 -40 22 -100 Q10 -58 0 -4 Z" fill={`url(#${uid}-weapon)`} stroke={palette.primary} strokeWidth="1.5" />
+        <path d="M4 -16 Q24 -44 18 -86" stroke="#ffffff" strokeWidth="1.5" opacity="0.75" fill="none" />
+      </g>
     </g>
   )
 }
@@ -303,13 +412,14 @@ export function HeroAvatarSvg({
   state = 'idle',
   side = 'left',
   variant = 'full',
+  alt = false,
   className = '',
 }: HeroAvatarSvgProps) {
   const rawId = useId()
   const uid = rawId.replace(/[^a-zA-Z0-9_-]/g, '')
   const archetype = resolveArchetype(hero)
-  const palette = PALETTES[archetype]
-  const weapon = resolveWeapon(hero.signature_weapon)
+  const palette = paletteFor(archetype, alt)
+  const flip = side === 'right'
 
   if (variant === 'crest') {
     return (
@@ -375,19 +485,11 @@ export function HeroAvatarSvg({
           <stop offset="70%" stopColor={palette.glow} stopOpacity="0.08" />
           <stop offset="100%" stopColor={palette.glow} stopOpacity="0" />
         </radialGradient>
-        <filter id={`${uid}-glow`} x="-60%" y="-60%" width="220%" height="220%">
-          <feGaussianBlur stdDeviation="4" result="blur" />
-          <feMerge>
-            <feMergeNode in="blur" />
-            <feMergeNode in="SourceGraphic" />
-          </feMerge>
-        </filter>
         <clipPath id={`${uid}-avatar`}>
           <circle cx="120" cy="188" r="23" />
         </clipPath>
       </defs>
 
-      {/* Atmospheric aura */}
       <ellipse
         className="cq-aura"
         cx="120"
@@ -400,122 +502,28 @@ export function HeroAvatarSvg({
       <circle cx="120" cy="180" r="112" fill={`url(#${uid}-aura)`} className="cq-aura" />
 
       <g className="cq-figure">
-        <g className="cq-breathe">
-          {/* Cape */}
-          <path
-            className="cq-cape"
-            d="M94 150 C62 186 58 252 72 306 L100 294 L120 246 L140 294 L168 306 C182 252 178 186 146 150 Z"
-            fill={palette.cloth}
-            stroke={palette.primary}
-            strokeWidth="1"
-            opacity="0.9"
-          />
+        <g transform={flip ? 'translate(240,0) scale(-1,1)' : undefined}>
+          <g className="cq-breathe">
+            {archetype === 'netrunner' && <Netrunner palette={palette} uid={uid} />}
+            {archetype === 'paladin' && <Paladin palette={palette} uid={uid} />}
+            {archetype === 'chronomancer' && <Chronomancer palette={palette} uid={uid} />}
+            {archetype === 'mecha' && <Mecha palette={palette} uid={uid} />}
+            {archetype === 'ronin' && <Ronin palette={palette} uid={uid} />}
 
-          {/* Legs and boots */}
-          <path d="M102 230 L96 300 L116 300 L118 238 Z" fill={`url(#${uid}-armor)`} stroke={palette.armor} />
-          <path d="M138 230 L124 300 L144 300 L142 238 Z" fill={`url(#${uid}-armor)`} stroke={palette.armor} />
-          <rect x="91" y="294" width="29" height="15" rx="7" fill={palette.armor} stroke={palette.primary} strokeWidth="1" />
-          <rect x="120" y="294" width="29" height="15" rx="7" fill={palette.armor} stroke={palette.primary} strokeWidth="1" />
+            <CrestAvatar hero={hero} uid={uid} palette={palette} flip={flip} />
 
-          {/* Torso */}
-          <path
-            d="M90 146 Q120 132 150 146 L158 206 Q120 232 82 206 Z"
-            fill={`url(#${uid}-armor)`}
-            stroke={palette.primary}
-            strokeWidth="1.5"
-          />
-          <path d="M100 158 L140 158 L146 198 Q120 216 94 198 Z" fill="#05050a" opacity="0.45" />
-          <rect x="90" y="212" width="60" height="12" rx="6" fill={palette.armor} stroke={palette.primary} strokeWidth="1" />
-          <circle cx="120" cy="218" r="3.5" fill={palette.primary} />
-
-          {/* Shoulders / pauldrons */}
-          <path
-            d="M87 150 Q70 145 64 162 L75 177 Q87 168 97 166 Z"
-            fill={`url(#${uid}-armor)`}
-            stroke={palette.primary}
-            strokeWidth="1.5"
-          />
-          <path
-            d="M153 150 Q170 145 176 162 L165 177 Q153 168 143 166 Z"
-            fill={`url(#${uid}-armor)`}
-            stroke={palette.primary}
-            strokeWidth="1.5"
-          />
-          {archetype === 'paladin' && (
-            <>
-              <path d="M66 160 L54 150 L72 150 Z" fill={palette.primary} opacity="0.9" />
-              <path d="M174 160 L186 150 L168 150 Z" fill={palette.primary} opacity="0.9" />
-            </>
-          )}
-          {archetype === 'chronomancer' && (
-            <>
-              <circle cx="64" cy="160" r="5" fill="none" stroke={palette.primary} strokeWidth="1.5" className="cq-rune" />
-              <circle cx="176" cy="160" r="5" fill="none" stroke={palette.secondary} strokeWidth="1.5" className="cq-rune" />
-            </>
-          )}
-
-          {/* Arms and hands */}
-          <path
-            d="M90 154 C76 166 70 190 74 212 L88 210 C84 190 88 172 98 162 Z"
-            fill={`url(#${uid}-armor)`}
-            stroke={palette.primary}
-            strokeWidth="1"
-          />
-          <path
-            d="M150 154 C164 162 170 180 172 198 L160 204 C156 188 150 174 142 164 Z"
-            fill={`url(#${uid}-armor)`}
-            stroke={palette.primary}
-            strokeWidth="1"
-          />
-          <circle cx="80" cy="214" r="7" fill={palette.armor} stroke={palette.primary} strokeWidth="1.5" />
-          <circle cx="167" cy="200" r="8" fill={palette.armor} stroke={palette.primary} strokeWidth="1.5" />
-
-          {/* Neck and head */}
-          <rect x="112" y="136" width="16" height="14" rx="7" fill={palette.armor} />
-          <Head archetype={archetype} palette={palette} />
-
-          {/* Avatar crest */}
-          <path
-            d="M120 158 L154 170 L150 205 Q120 228 90 205 L86 170 Z"
-            fill="#0a0a0f"
-            stroke={palette.primary}
-            strokeWidth="2"
-            opacity="0.95"
-          />
-          <path d="M120 160 L148 170 L145 200 Q120 218 95 200 L92 170 Z" fill="none" stroke={palette.secondary} strokeWidth="0.8" opacity="0.7" />
-          <circle cx="120" cy="188" r="25" fill="#05050a" stroke={palette.glow} strokeWidth="2" />
-          <g clipPath={`url(#${uid}-avatar)`}>
-            <image
-              href={hero.avatar_url}
-              x="97"
-              y="165"
-              width="46"
-              height="46"
-              preserveAspectRatio="xMidYMid slice"
-            />
+            {[0, 1, 2, 3, 4].map((i) => (
+              <circle
+                key={i}
+                className="cq-spark"
+                cx={52 + i * 34}
+                cy={92 + ((i * 41) % 150)}
+                r={i % 2 === 0 ? 2.2 : 1.4}
+                fill={i % 3 === 0 ? palette.secondary : palette.primary}
+                style={{ animationDelay: `${i * 0.35}s` }}
+              />
+            ))}
           </g>
-          <circle cx="120" cy="188" r="27" fill="none" stroke={palette.glow} strokeWidth="1" opacity="0.55" className="cq-ring" />
-
-          {/* Class rune */}
-          <g className="cq-rune" transform="translate(66 118)">
-            <circle r="12" fill="none" stroke={palette.primary} strokeWidth="1.5" opacity="0.75" />
-            <path d="M0 -7 L6 4 L-6 4 Z" fill={palette.primary} opacity="0.85" />
-          </g>
-
-          <Weapon kind={weapon} palette={palette} uid={uid} />
-
-          {/* Floating sparks */}
-          {[0, 1, 2, 3, 4].map((i) => (
-            <circle
-              key={i}
-              className="cq-spark"
-              cx={52 + i * 34}
-              cy={92 + ((i * 41) % 150)}
-              r={i % 2 === 0 ? 2.2 : 1.4}
-              fill={i % 3 === 0 ? palette.secondary : palette.primary}
-              style={{ animationDelay: `${i * 0.35}s` }}
-            />
-          ))}
         </g>
       </g>
     </svg>

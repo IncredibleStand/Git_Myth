@@ -4,7 +4,7 @@ import type {
   PointerEvent as ReactPointerEvent,
   ReactNode,
 } from 'react'
-import { Crown, RefreshCw, Sparkles, Swords, Trophy } from 'lucide-react'
+import { RefreshCw, Sparkles, Swords, Trophy } from 'lucide-react'
 import { BattleStage } from './components/BattleStage'
 import { HeroAvatarSvg, type AvatarHero } from './components/HeroAvatarSvg'
 import { StoryDeckModal } from './components/StoryDeckModal'
@@ -12,8 +12,6 @@ import { SummoningRitual } from './components/SummoningRitual'
 import { VsChallengeView } from './components/VsChallengeView'
 import { soundtrack } from './utils/soundtrack'
 import type { BattleResponse, Hero, LeaderboardResponse } from './types'
-
-type LeaderboardSort = 'xp' | 'attack' | 'commits'
 
 interface Preset {
   handle: string
@@ -87,10 +85,34 @@ const KONAMI = [
   'a',
 ]
 
-const SORT_TABS: { id: LeaderboardSort; label: string }[] = [
-  { id: 'xp', label: 'Top XP' },
-  { id: 'attack', label: 'Highest Attack' },
-  { id: 'commits', label: 'Most 2026 Commits' },
+const MYTH_LOOKS: { className: string; style: CSSProperties }[] = [
+  {
+    className: 'italic',
+    style: { fontFamily: '"Playfair Display", serif', color: '#00FF00' },
+  },
+  {
+    className: 'font-bold uppercase',
+    style: {
+      fontFamily: '"Space Grotesk", sans-serif',
+      color: 'transparent',
+      WebkitTextStroke: '1.5px #ffffff',
+    },
+  },
+  {
+    className: 'font-bold uppercase',
+    style: {
+      fontFamily: '"JetBrains Mono", monospace',
+      color: '#ffffff',
+    },
+  },
+  {
+    className: 'font-extrabold uppercase',
+    style: {
+      fontFamily: '"Syne", sans-serif',
+      color: 'transparent',
+      WebkitTextStroke: '1.5px #00FF00',
+    },
+  },
 ]
 
 function presetAvatar(preset: Preset): AvatarHero {
@@ -177,6 +199,37 @@ function MarqueePill({
   )
 }
 
+function BrandMark({ className = '' }: { className?: string }) {
+  return (
+    <svg
+      viewBox="0 0 48 48"
+      className={className}
+      fill="none"
+      aria-hidden="true"
+    >
+      <rect width="48" height="48" rx="12" fill="#00FF00" />
+      <g transform="translate(48,0) scale(-1,1)" fill="#050505">
+        <path d="M14.5 16.5 L17.5 8.5 L23 14.5 Z" />
+        <path d="M33.5 16.5 L30.5 8.5 L25 14.5 Z" />
+        <path d="M24 12.5 C17.1 12.5 11.5 18.1 11.5 25 C11.5 31.9 17.1 37.5 24 37.5 C30.9 37.5 36.5 31.9 36.5 25 C36.5 18.1 30.9 12.5 24 12.5 Z" />
+        <rect x="15.5" y="21.5" width="17" height="5.5" rx="2.75" fill="#00FF00" />
+        <circle cx="19.5" cy="24.2" r="1.4" fill="#050505" />
+        <circle cx="28.5" cy="24.2" r="1.4" fill="#050505" />
+        <path d="M9 37 C9 33.5 12.5 31 17 31 L31 31 C35.5 31 39 33.5 39 37 L39 43 L9 43 Z" />
+        <path d="M35.5 31 C41 30 43.5 25.5 41.5 21 C40.5 18.8 37.3 19.7 38.3 22 C39.2 24 37.4 26.3 34 27.2 Z" />
+        <path
+          d="M20 35 L24 39 L28 35"
+          stroke="#00FF00"
+          strokeWidth="2"
+          strokeLinecap="round"
+          strokeLinejoin="round"
+          fill="none"
+        />
+      </g>
+    </svg>
+  )
+}
+
 function OverdriveBurst() {
   const particles = useMemo(
     () =>
@@ -219,12 +272,12 @@ function OverdriveBurst() {
 
 export function App() {
   const searchInputRef = useRef<HTMLInputElement>(null)
-  const arenaRef = useRef<HTMLDivElement>(null)
   const spotlightRef = useRef<HTMLDivElement>(null)
   const toastTimerRef = useRef<number | null>(null)
   const logoTimerRef = useRef<number | null>(null)
   const logoClicksRef = useRef(0)
   const duelRequestRef = useRef(0)
+  const vsRouteHandledRef = useRef(false)
 
   const [usernameInput, setUsernameInput] = useState('')
   const [summoningUser, setSummoningUser] = useState('')
@@ -241,10 +294,14 @@ export function App() {
   const [battleStageOpen, setBattleStageOpen] = useState(false)
 
   const [leaderboard, setLeaderboard] = useState<LeaderboardResponse | null>(null)
-  const [leaderboardSort, setLeaderboardSort] = useState<LeaderboardSort>('xp')
+  const [vsHero, setVsHero] = useState<Hero | null>(null)
+  const [vsFriend, setVsFriend] = useState<Hero | null>(null)
+  const [loadingFriend, setLoadingFriend] = useState(false)
+  const [vsCompareError, setVsCompareError] = useState<string | null>(null)
 
   const [overdrive, setOverdrive] = useState(false)
   const [burstKey, setBurstKey] = useState(0)
+  const [mythIndex, setMythIndex] = useState(0)
   const [toast, setToast] = useState<{ id: number; message: string } | null>(null)
   const [previewPreset, setPreviewPreset] = useState<string | null>(null)
 
@@ -310,6 +367,67 @@ export function App() {
     [fetchLeaderboard]
   )
 
+  const fetchHeroProfile = useCallback(
+    async (targetUsername: string): Promise<Hero | null> => {
+      const clean = targetUsername.trim().replace(/^@/, '').toLowerCase()
+      if (!clean) return null
+      const knownHero = leaderboard?.developers?.find(
+        (dev) => dev.username.toLowerCase() === clean
+      )
+      if (knownHero) return knownHero
+
+      try {
+        const res = await fetch('/api/unwrap', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ username: clean }),
+        })
+        const data = (await res.json()) as { hero?: Hero; error?: string }
+        return res.ok && data.hero ? data.hero : null
+      } catch {
+        return null
+      }
+    },
+    [leaderboard]
+  )
+
+  const openVsChallenge = useCallback(
+    async (targetUsername: string) => {
+      const clean = targetUsername.trim().replace(/^@/, '').toLowerCase()
+      if (!clean) return
+      const profile = await fetchHeroProfile(clean)
+      if (profile) {
+        setVsHero(profile)
+        window.history.replaceState(null, '', `/vs/${clean}`)
+      } else {
+        showToast('Could not summon that legend.')
+      }
+    },
+    [fetchHeroProfile, showToast]
+  )
+
+  const handleCompareFriend = async (friendUsername: string) => {
+    setLoadingFriend(true)
+    setVsCompareError(null)
+    const profile = await fetchHeroProfile(friendUsername)
+    if (profile) {
+      setVsFriend(profile)
+    } else {
+      setVsCompareError('Could not find that GitHub legend. Try another username.')
+    }
+    setLoadingFriend(false)
+  }
+
+  const handleSettleDuel = () => {
+    if (!vsHero || !vsFriend) return
+    const challenger = vsHero.username
+    const opponent = vsFriend.username
+    setVsHero(null)
+    setVsFriend(null)
+    window.history.replaceState(null, '', '/')
+    void startDuel(challenger, opponent)
+  }
+
   const runBattle = async (
     challenger: string,
     opponent: string
@@ -356,40 +474,10 @@ export function App() {
     setBattleStageOpen(false)
   }
 
-  const sortedDevelopers = useMemo(() => {
-    if (!leaderboard?.developers) return []
-    const list = [...leaderboard.developers]
-    if (leaderboardSort === 'attack') {
-      return list.sort((a, b) => b.attack - a.attack)
-    }
-    if (leaderboardSort === 'commits') {
-      return list.sort((a, b) => b.commits_2026 - a.commits_2026)
-    }
-    return list.sort((a, b) => b.xp - a.xp)
-  }, [leaderboard, leaderboardSort])
-
-  const pickOpponent = useCallback(
-    (username: string) => {
-      const fromBoard = sortedDevelopers
-        .map((dev) => dev.username)
-        .find((name) => name !== username)
-      if (fromBoard) return fromBoard
-      return (
-        JUDGE_PRESETS.map((preset) => preset.handle).find(
-          (handle) => handle !== username
-        ) ?? 'biilmann'
-      )
-    },
-    [sortedDevelopers]
+  const sortedDevelopers = useMemo(
+    () => [...(leaderboard?.developers ?? [])].sort((a, b) => b.xp - a.xp),
+    [leaderboard]
   )
-
-  const startDuelFromStory = (username: string) => {
-    setStoryOpen(false)
-    const opponent = pickOpponent(username)
-    setChallengerInput(username)
-    setOpponentInput(opponent)
-    void startDuel(username, opponent)
-  }
 
   const handleRematch = () => {
     if (!battleResult) return
@@ -410,10 +498,6 @@ export function App() {
       return
     }
     void unwrapHero(clean)
-  }
-
-  const scrollToArena = () => {
-    arenaRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' })
   }
 
   const handleLogoClick = () => {
@@ -472,8 +556,29 @@ export function App() {
   }, [fetchLeaderboard, unwrapHero])
 
   useEffect(() => {
+    if (vsRouteHandledRef.current) return
+    const match = window.location.pathname.match(/^\/vs\/([^/]+)/)
+    if (match && match[1]) {
+      vsRouteHandledRef.current = true
+      void openVsChallenge(decodeURIComponent(match[1]))
+    }
+  }, [openVsChallenge])
+
+  useEffect(() => {
+    setVsFriend(null)
+    setVsCompareError(null)
+  }, [vsHero?.username])
+
+  useEffect(() => {
     document.documentElement.dataset.overdrive = overdrive ? 'true' : 'false'
   }, [overdrive])
+
+  useEffect(() => {
+    const timer = window.setInterval(() => {
+      setMythIndex((index) => (index + 1) % MYTH_LOOKS.length)
+    }, 2500)
+    return () => window.clearInterval(timer)
+  }, [])
 
   useEffect(() => {
     const onKeyDown = (event: KeyboardEvent) => {
@@ -526,6 +631,16 @@ export function App() {
     }
   }, [])
 
+  useEffect(() => {
+    const locked = storyOpen || battleStageOpen || vsHero !== null
+    if (!locked) return
+    const previous = document.body.style.overflow
+    document.body.style.overflow = 'hidden'
+    return () => {
+      document.body.style.overflow = previous
+    }
+  }, [storyOpen, battleStageOpen, vsHero])
+
   useEffect(
     () => () => {
       if (toastTimerRef.current) window.clearTimeout(toastTimerRef.current)
@@ -534,12 +649,13 @@ export function App() {
     []
   )
 
-  const totalHeroes = leaderboard?.stats.total_heroes ?? 0
+  const totalHeroes = leaderboard?.stats?.total_heroes ?? 0
   const recentBattles = leaderboard?.recent_battles ?? []
-  const totalBattles = leaderboard?.stats.total_battles ?? 0
+  const totalBattles = leaderboard?.stats?.total_battles ?? 0
+  const latestBattle = recentBattles[0]
 
   return (
-    <div className="relative min-h-screen overflow-x-hidden pb-20 text-[#fafafa]">
+    <div className="relative min-h-screen overflow-x-hidden text-[#fafafa]">
       <div ref={spotlightRef} className="spotlight-aura" aria-hidden="true" />
 
       {/* Floating header */}
@@ -548,64 +664,57 @@ export function App() {
           <button
             type="button"
             onClick={handleLogoClick}
-            aria-label="CommitQuest '26 emblem"
+            aria-label="CommitQuest emblem"
             className="flex items-center rounded-full py-1 pl-1 pr-3 transition-opacity hover:opacity-90"
           >
-            <span className="mr-2 flex h-9 w-9 items-center justify-center rounded-2xl bg-[var(--accent)] font-display text-sm font-extrabold text-[#09090b]">
-              CQ
-            </span>
+            <BrandMark className="mr-2 h-9 w-9" />
             <span className="font-display text-sm font-bold tracking-tight sm:text-base">
-              '26
+              CommitQuest
             </span>
           </button>
 
           <div className="flex items-center">
-            <div className="mr-2 hidden items-center rounded-full border border-white/10 bg-white/[0.03] px-3 py-1.5 sm:flex">
+            <div className="flex items-center rounded-full border border-white/10 bg-white/[0.03] px-3 py-1.5">
               <span className="mr-2 h-1.5 w-1.5 animate-pulse rounded-full bg-emerald-400" />
               <span className="font-mono text-[10px] font-bold uppercase text-white/70">
                 {totalHeroes} Legends Forged
               </span>
             </div>
-            <button
-              type="button"
-              onClick={scrollToArena}
-              className="rounded-full bg-white/10 px-3 py-2 font-mono text-[10px] font-bold uppercase text-white transition-colors hover:bg-[var(--accent)] hover:text-[#09090b] sm:px-4"
-            >
-              Enter Arena ⚔️
-            </button>
           </div>
         </div>
       </header>
 
-      <main className="relative z-10 mx-auto w-full max-w-[1680px] px-4 pb-16 pt-10 sm:px-6 sm:pt-16 lg:px-10 2xl:px-16">
+      <main className="relative z-10 mx-auto w-full max-w-[1680px] px-4 pb-0 pt-10 sm:px-6 sm:pt-16 lg:px-10 2xl:px-16">
         {/* Hero stage */}
         <section className="relative mx-auto text-center">
-          <div className="absolute -top-2 right-0 hidden rotate-6 items-center rounded-full border border-[var(--accent)]/50 bg-[#0b0b0f] px-4 py-2 font-mono text-[10px] font-bold uppercase tracking-wider text-[var(--accent)] shadow-[0_10px_40px_rgba(204,255,51,0.15)] md:flex">
+          <div className="mb-5 inline-flex rotate-6 items-center rounded-full border border-[var(--accent)]/50 bg-[#0b0b0f] px-4 py-2 font-mono text-[10px] font-bold uppercase tracking-wider text-[var(--accent)] shadow-[0_10px_40px_rgba(204,255,51,0.15)] md:absolute md:-top-2 md:right-0 md:mb-0">
             <Sparkles className="mr-1.5 h-3 w-3" />
             2026 Edition
           </div>
 
-          <div className="inline-flex items-center rounded-full border border-white/10 bg-white/[0.03] px-3.5 py-1.5 font-mono text-[9px] uppercase tracking-[0.24em] text-[var(--accent)] sm:text-[10px]">
-            <Sparkles className="mr-1.5 h-3 w-3" />
-            2026 Developer RPG &amp; Unwrapped
-          </div>
-
-          <h1 className="mx-auto mt-6 font-display text-[clamp(1.75rem,7.9vw,8.5rem)] font-extrabold leading-[0.86] tracking-tight">
+          <h1 className="mx-auto mt-4 font-display text-[clamp(1.8rem,7vw,6.2rem)] font-extrabold leading-[0.9] tracking-tight">
             <span className="mask-line">
-              <span className="mask-reveal block">CODE IS</span>
-            </span>
-            <span className="mask-line">
-              <span className="mask-reveal delay-1 block">
-                <span className="text-stroke">MYTHOLOGY</span>
-                <span className="text-[var(--accent)]">.</span>
-                <span className="slash-accent" />
+              <span className="mask-reveal block font-['Space_Grotesk'] font-bold text-white">
+                CODE IS
               </span>
             </span>
+            <span className="mask-line" aria-hidden="true">
+              <span className="mask-reveal delay-1 block">
+                <span
+                  key={mythIndex}
+                  className={`animate-morphIn inline-block ${MYTH_LOOKS[mythIndex].className}`}
+                  style={MYTH_LOOKS[mythIndex].style}
+                >
+                  MYTHOLOGY
+                </span>
+              </span>
+            </span>
+            <span className="sr-only">MYTHOLOGY.</span>
           </h1>
 
-          <p className="mx-auto mt-6 max-w-2xl text-sm leading-relaxed text-white/55 sm:text-base">
-            Every late-night push, weekend breakthrough, and shipped
-            feature—reimagined as your 2026 legend.
+          <p className="mx-auto mt-6 max-w-2xl text-sm leading-relaxed text-white sm:text-base">
+            Type a GitHub username. We replay your 2026 as a story: commits,
+            streaks, stars, languages. Then you get a card to share.
           </p>
 
           {/* Command bar */}
@@ -636,7 +745,7 @@ export function App() {
                   disabled={loadingHero}
                   className="w-full rounded-full bg-[var(--accent)] px-5 py-3 font-mono text-[11px] font-bold uppercase tracking-wide text-[#09090b] transition-transform hover:scale-[1.02] disabled:opacity-50 sm:w-auto"
                 >
-                  {loadingHero ? 'Summoning…' : 'Unwrap Legend →'}
+                  {loadingHero ? 'Summoning…' : 'UNWRAP LEGEND'}
                 </button>
               </Magnetic>
             </div>
@@ -719,7 +828,6 @@ export function App() {
 
         {/* Dual showcase */}
         <section
-          ref={arenaRef}
           id="arena"
           className="mt-16 scroll-mt-24 sm:mt-24"
         >
@@ -738,158 +846,124 @@ export function App() {
           </div>
 
           <div className="grid grid-cols-1 lg:grid-cols-12">
-            {/* Arena launcher */}
-            <div className="mb-6 lg:col-span-7 lg:mb-0 lg:pr-4">
-              <div className="relative h-full overflow-hidden rounded-3xl border border-white/10 bg-white/[0.03] p-5 sm:p-7">
-                <div className="pointer-events-none absolute -right-16 -top-16 h-48 w-48 rounded-full bg-[var(--accent)]/10 blur-3xl" />
-                <div className="relative">
-                  <div className="flex flex-wrap items-center justify-between">
-                    <h3 className="flex items-center font-display text-xl font-extrabold sm:text-2xl">
-                      <Swords className="mr-2 h-5 w-5 text-[var(--accent)]" />
-                      ARENA LAUNCHER
-                    </h3>
-                    <button
-                      type="button"
-                      onClick={() => {
-                        setChallengerInput('biilmann')
-                        setOpponentInput('wadewegner')
-                        void startDuel('biilmann', 'wadewegner')
-                      }}
-                      className="mt-2 rounded-full border border-white/10 bg-black/20 px-3 py-1.5 font-mono text-[9px] font-bold uppercase text-white/55 transition-colors hover:border-[var(--accent)] hover:text-white sm:mt-0"
-                    >
-                      @biilmann vs @wadewegner
-                    </button>
-                  </div>
+            {/* Arena duel launcher */}
+            <div className="mb-6 lg:col-span-5 lg:mb-0 lg:pr-4">
+              <div className="h-full rounded-3xl border border-white/10 bg-white/[0.03] p-6 backdrop-blur-md sm:p-8">
+                <div className="mb-5 flex flex-wrap items-center justify-between">
+                  <h3 className="flex items-center font-display text-xl font-extrabold sm:text-2xl">
+                    <Swords className="mr-2 h-5 w-5 text-[var(--accent)]" />
+                    ARENA DUEL
+                  </h3>
+                  <span className="mt-2 rounded-full border border-white/10 bg-black/20 px-2.5 py-1 font-mono text-[8px] font-bold uppercase text-white/45 sm:mt-0">
+                    {totalBattles} Duels
+                  </span>
+                </div>
 
-                  <p className="mt-3 max-w-md text-sm leading-relaxed text-white/45">
-                    Summon two heroes, then step into the full-screen duel
-                    stage.
-                  </p>
+                <p className="mb-5 max-w-sm text-sm leading-relaxed text-white/45">
+                  Name two legends. The arena handles the rest.
+                </p>
 
-                  <form
-                    onSubmit={(event) => {
-                      event.preventDefault()
-                      void startDuel(challengerInput, opponentInput)
+                <form
+                  onSubmit={(event) => {
+                    event.preventDefault()
+                    void startDuel(challengerInput, opponentInput)
+                  }}
+                >
+                  <label className="mb-3 block">
+                    <span className="mb-1 block font-mono text-[9px] uppercase tracking-wider text-white/40">
+                      Challenger
+                    </span>
+                    <input
+                      type="text"
+                      value={challengerInput}
+                      onChange={(event) =>
+                        setChallengerInput(event.target.value)
+                      }
+                      placeholder="biilmann"
+                      className="w-full rounded-2xl border border-white/10 bg-black/30 px-3.5 py-2.5 font-mono text-xs text-white placeholder:text-white/25 focus:border-[var(--accent)] focus:outline-none"
+                    />
+                  </label>
+                  <label className="block">
+                    <span className="mb-1 block font-mono text-[9px] uppercase tracking-wider text-white/40">
+                      Opponent
+                    </span>
+                    <input
+                      type="text"
+                      value={opponentInput}
+                      onChange={(event) => setOpponentInput(event.target.value)}
+                      placeholder="wadewegner"
+                      className="w-full rounded-2xl border border-white/10 bg-black/30 px-3.5 py-2.5 font-mono text-xs text-white placeholder:text-white/25 focus:border-[var(--accent)] focus:outline-none"
+                    />
+                  </label>
+
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setChallengerInput('biilmann')
+                      setOpponentInput('wadewegner')
                     }}
-                    className="mt-5"
+                    className="mt-3 inline-flex font-mono text-[9px] font-bold uppercase text-white/40 underline decoration-dotted underline-offset-4 transition-colors hover:text-[var(--accent)]"
                   >
-                    <div className="grid grid-cols-1 sm:grid-cols-2">
-                      <label className="mb-3 block sm:mb-0 sm:mr-2">
-                        <span className="mb-1 block font-mono text-[9px] uppercase tracking-wider text-white/40">
-                          Challenger
-                        </span>
-                        <input
-                          type="text"
-                          value={challengerInput}
-                          onChange={(event) =>
-                            setChallengerInput(event.target.value)
-                          }
-                          placeholder="biilmann"
-                          className="w-full rounded-2xl border border-white/10 bg-black/30 px-3.5 py-2.5 font-mono text-xs text-white placeholder:text-white/25 focus:border-[var(--accent)] focus:outline-none"
-                        />
-                      </label>
-                      <label className="block">
-                        <span className="mb-1 block font-mono text-[9px] uppercase tracking-wider text-white/40">
-                          Opponent
-                        </span>
-                        <input
-                          type="text"
-                          value={opponentInput}
-                          onChange={(event) =>
-                            setOpponentInput(event.target.value)
-                          }
-                          placeholder="wadewegner"
-                          className="w-full rounded-2xl border border-white/10 bg-black/30 px-3.5 py-2.5 font-mono text-xs text-white placeholder:text-white/25 focus:border-[var(--accent)] focus:outline-none"
-                        />
-                      </label>
-                    </div>
+                    Load @biilmann vs @wadewegner
+                  </button>
 
+                  <div className="mt-5">
                     <button
                       type="submit"
                       disabled={loadingBattle}
-                      className="mt-4 flex w-full items-center justify-center rounded-full bg-[var(--accent)] px-5 py-3 font-mono text-[11px] font-bold uppercase text-[#09090b] transition-transform hover:scale-[1.01] disabled:opacity-50"
+                      className="inline-flex items-center px-8 py-3.5 rounded-full bg-[#00FF00] text-black font-bold uppercase tracking-wide transition-transform hover:scale-[1.02] disabled:opacity-50"
                     >
                       {loadingBattle ? (
                         <>
-                          <RefreshCw className="mr-2 h-3.5 w-3.5 animate-spin" />
-                          Summoning Combatants…
+                          <RefreshCw className="mr-2 h-4 w-4 animate-spin" />
+                          Summoning…
                         </>
                       ) : (
                         <>
-                          <Swords className="mr-2 h-3.5 w-3.5" />
-                          Start Battle
+                          <Swords className="mr-2 h-4 w-4" />
+                          ENTER DUEL
                         </>
                       )}
                     </button>
-                  </form>
+                  </div>
+                </form>
 
-                  {battleError && (
-                    <div className="mt-4 rounded-2xl border border-red-500/40 bg-red-950/40 p-3 font-mono text-xs font-bold text-red-300">
-                      {battleError}
-                    </div>
-                  )}
+                {battleError && (
+                  <div className="mt-4 rounded-2xl border border-red-500/40 bg-red-950/40 p-3 font-mono text-xs font-bold text-red-300">
+                    {battleError}
+                  </div>
+                )}
 
-                  {recentBattles.length > 0 && (
-                    <div className="mt-6 border-t border-white/10 pt-4">
-                      <div className="mb-3 flex items-center justify-between font-mono text-[9px] uppercase tracking-wider text-white/40">
-                        <span>Live Battle Log</span>
-                        <span>{totalBattles}</span>
-                      </div>
-                      <div className="space-y-2">
-                        {recentBattles.slice(0, 4).map((battle) => (
-                          <div
-                            key={battle.id}
-                            className="flex items-center justify-between rounded-2xl border border-white/10 bg-black/20 px-3 py-2"
-                          >
-                            <span className="min-w-0 truncate font-mono text-[10px] text-white/55">
-                              <strong className="text-white">
-                                @{battle.winner}
-                              </strong>{' '}
-                              defeated @
-                              {battle.winner === battle.challenger
-                                ? battle.opponent
-                                : battle.challenger}
-                            </span>
-                            <span className="ml-2 shrink-0 rounded-full bg-[var(--accent)] px-2 py-0.5 font-mono text-[8px] font-bold uppercase text-[#09090b]">
-                              Win
-                            </span>
-                          </div>
-                        ))}
-                      </div>
+                {latestBattle && (
+                  <div className="mt-6 border-t border-white/10 pt-4">
+                    <div className="font-mono text-[8px] uppercase tracking-wider text-white/30">
+                      Latest duel
                     </div>
-                  )}
-                </div>
+                    <div className="mt-1 truncate font-mono text-[10px] text-white/55">
+                      <strong className="text-white">
+                        @{latestBattle.winner}
+                      </strong>{' '}
+                      defeated @
+                      {latestBattle.winner === latestBattle.challenger
+                        ? latestBattle.opponent
+                        : latestBattle.challenger}
+                    </div>
+                  </div>
+                )}
               </div>
             </div>
 
             {/* Hall of fame */}
-            <div className="lg:col-span-5 lg:pl-4">
-              <div className="h-full rounded-3xl border border-white/10 bg-white/[0.03] p-5 sm:p-7">
-                <div className="mb-4 flex flex-wrap items-center justify-between">
+            <div className="lg:col-span-7 lg:pl-4">
+              <div className="h-full rounded-3xl border border-white/10 bg-white/[0.03] p-6 backdrop-blur-md sm:p-8">
+                <div className="mb-5 flex flex-wrap items-end justify-between">
                   <h3 className="flex items-center font-display text-xl font-extrabold sm:text-2xl">
                     <Trophy className="mr-2 h-5 w-5 text-[var(--accent)]" />
-                    HALL OF FAME
+                    2026 HALL OF FAME
                   </h3>
-                  <span className="mt-2 font-mono text-[10px] uppercase text-white/40 sm:mt-0">
+                  <span className="mt-2 font-mono text-[9px] uppercase tracking-wider text-white/35 sm:mt-0">
                     {totalHeroes} Legends
                   </span>
-                </div>
-
-                <div className="mb-4 flex flex-wrap">
-                  {SORT_TABS.map((tab) => (
-                    <button
-                      key={tab.id}
-                      type="button"
-                      onClick={() => setLeaderboardSort(tab.id)}
-                      className={`mr-2 mb-2 rounded-full border px-3 py-1.5 font-mono text-[9px] font-bold uppercase transition-colors ${
-                        leaderboardSort === tab.id
-                          ? 'border-[var(--accent)] bg-[var(--accent)] text-[#09090b]'
-                          : 'border-white/10 bg-black/20 text-white/50 hover:border-white/30 hover:text-white'
-                      }`}
-                    >
-                      {tab.label}
-                    </button>
-                  ))}
                 </div>
 
                 {sortedDevelopers.length === 0 ? (
@@ -897,65 +971,70 @@ export function App() {
                     No legends unwrapped yet. Claim the first seat.
                   </div>
                 ) : (
-                  <div className="space-y-2">
-                    {sortedDevelopers.map((dev, index) => {
-                      const value =
-                        leaderboardSort === 'attack'
-                          ? `${dev.attack} ATK`
-                          : leaderboardSort === 'commits'
-                            ? `${dev.commits_2026} CMT`
-                            : `${dev.xp.toLocaleString()} XP`
-                      return (
-                        <button
-                          key={dev.username}
-                          type="button"
-                          onClick={() => handleSummon(dev.username)}
-                          className="flex w-full items-center justify-between rounded-2xl border border-white/10 bg-black/20 p-2.5 text-left transition-colors hover:border-[var(--accent)]"
-                        >
-                          <div className="flex min-w-0 items-center">
-                            <span
-                              className={`mr-2.5 flex h-6 w-6 shrink-0 items-center justify-center rounded-full font-mono text-[10px] font-bold ${
-                                index < 3
-                                  ? 'bg-[var(--accent)] text-[#09090b]'
-                                  : 'bg-white/10 text-white/60'
+                  <div className="overflow-hidden rounded-2xl border border-white/10">
+                    {sortedDevelopers.map((dev, index) => (
+                      <div
+                        key={dev.username}
+                        role="button"
+                        tabIndex={0}
+                        onClick={() => handleSummon(dev.username)}
+                        onKeyDown={(event) => {
+                          if (event.target !== event.currentTarget) return
+                          if (event.key === 'Enter' || event.key === ' ') {
+                            event.preventDefault()
+                            handleSummon(dev.username)
+                          }
+                        }}
+                        className={`flex w-full cursor-pointer items-center justify-between px-3 py-3 text-left transition-colors hover:bg-white/[0.04] ${index < sortedDevelopers.length - 1
+                            ? 'border-b border-white/10'
+                            : ''
+                          }`}
+                      >
+                        <div className="flex min-w-0 items-center">
+                          <span
+                            className={`mr-3 flex h-7 w-7 shrink-0 items-center justify-center rounded-full font-mono text-[10px] font-bold ${index < 3
+                                ? 'bg-[#00FF00] text-[#09090b]'
+                                : 'bg-white/10 text-white/50'
                               }`}
-                            >
-                              {index + 1}
-                            </span>
-                            <img
-                              src={dev.avatar_url}
-                              alt=""
-                              className="mr-3 h-8 w-8 shrink-0 rounded-full border border-white/15 object-cover"
-                            />
-                            <div className="min-w-0">
-                              <div className="truncate font-display text-sm font-bold leading-none flex items-center">
-                                <span>@{dev.username}</span>
-                                {dev.quest_accepted && (
-                                  <span className="ml-2 px-1.5 py-0.5 rounded-full bg-[#ccff33] text-[#09090b] font-mono text-[9px] font-bold uppercase shrink-0">
-                                    ON QUEST
-                                  </span>
-                                )}
-                              </div>
-                              <div className="mt-1 truncate font-mono text-[9px] text-white/40">
-                                {dev.hero_class} • {dev.top_language}
-                              </div>
+                          >
+                            #{index + 1}
+                          </span>
+                          <img
+                            src={dev.avatar_url}
+                            alt=""
+                            className="mr-3 h-9 w-9 shrink-0 rounded-full border border-white/15 object-cover"
+                          />
+                          <div className="min-w-0">
+                            <div className="flex items-center">
+                              <span className="truncate font-display text-sm font-bold">
+                                @{dev.username}
+                              </span>
+                              <a
+                                href={`https://github.com/${dev.username}`}
+                                target="_blank"
+                                rel="noopener noreferrer"
+                                onClick={(event) => event.stopPropagation()}
+                                aria-label={`Open @${dev.username} on GitHub`}
+                                className="ml-1.5 shrink-0 rounded-full px-1 text-white/35 transition-colors hover:text-[#00FF00]"
+                              >
+                                ↗
+                              </a>
+                            </div>
+                            <div className="mt-1 truncate font-mono text-[9px] uppercase text-white/40">
+                              {dev.hero_class}
                             </div>
                           </div>
-                          <div className="ml-2 shrink-0 font-mono text-[10px] font-bold text-[var(--accent)]">
-                            {value}
+                        </div>
+                        <div className="ml-3 shrink-0 text-right">
+                          <div className="font-mono text-[10px] font-bold text-[#00FF00]">
+                            {dev.xp.toLocaleString()}
                           </div>
-                        </button>
-                      )
-                    })}
-                  </div>
-                )}
-
-                {sortedDevelopers.length > 0 && (
-                  <div className="mt-4 flex items-center rounded-2xl border border-[var(--accent)]/25 bg-[var(--accent)]/[0.06] px-3 py-2">
-                    <Crown className="mr-2 h-4 w-4 shrink-0 text-[var(--accent)]" />
-                    <span className="min-w-0 truncate font-mono text-[10px] uppercase text-white/60">
-                      Reigning legend: @{sortedDevelopers[0].username}
-                    </span>
+                          <div className="font-mono text-[8px] uppercase text-white/30">
+                            XP
+                          </div>
+                        </div>
+                      </div>
+                    ))}
                   </div>
                 )}
               </div>
@@ -963,12 +1042,19 @@ export function App() {
           </div>
         </section>
 
-        <footer className="mt-20 border-t border-white/10 pt-10 text-center">
-          <div className="font-display text-[clamp(2rem,7vw,6rem)] font-extrabold leading-none tracking-tight text-stroke">
-            COMMITQUEST '26
+        <footer className="mt-20">
+          <div className="flex flex-wrap items-center justify-between border-t border-white/10 py-4">
+            <span className="font-mono text-[9px] uppercase tracking-[0.25em] text-white/35">
+              © 2026 CommitQuest
+            </span>
+            <span className="font-mono text-[9px] uppercase tracking-[0.25em] text-white/35">
+              Built with Netlify
+            </span>
           </div>
-          <div className="mt-4 font-mono text-[10px] uppercase tracking-[0.35em] text-white/30">
-            Build • Ship • Merge • Deploy
+          <div className="-mx-4 w-full overflow-hidden select-none sm:-mx-6 lg:-mx-10 2xl:-mx-16">
+            <div className="bg-gradient-to-r from-[#00FF00] via-[#66ff66] to-[#00cc44] bg-clip-text text-center font-display text-[clamp(2.8rem,12.8vw,13rem)] font-extrabold leading-[0.82] tracking-tight text-transparent">
+              CommitQuest
+            </div>
           </div>
         </footer>
       </main>
@@ -993,29 +1079,29 @@ export function App() {
         <StoryDeckModal
           hero={hero}
           onClose={() => setStoryOpen(false)}
-          onBattleHero={(u) => {
+          onBattleHero={(username) => {
             setStoryOpen(false)
-            setChallengerInput(u)
-            setBattleStageOpen(false)
-            window.history.replaceState(null, '', `/vs/${u}`)
             setVsHero(hero)
+            window.history.replaceState(null, '', `/vs/${username}`)
           }}
-          onQuestAccepted={() => void fetchLeaderboard()}
         />
       )}
 
       {vsHero && (
-        <div className="fixed inset-0 z-40 overflow-y-auto">
+        <div className="fixed inset-0 z-40 overflow-y-auto bg-[#070709]">
           <VsChallengeView
             hero={vsHero}
             loadingBattle={loadingBattle}
-            onCompare={(friend) => {
-              void startDuelFromStory(vsHero.username, friend)
-            }}
+            onCompare={(friend) => void handleCompareFriend(friend)}
             onBackHome={() => {
               setVsHero(null)
+              setVsFriend(null)
               window.history.replaceState(null, '', '/')
             }}
+            friend={vsFriend}
+            loadingFriend={loadingFriend}
+            compareError={vsCompareError}
+            onSettle={handleSettleDuel}
           />
         </div>
       )}

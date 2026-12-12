@@ -2,6 +2,7 @@ import Anthropic from '@anthropic-ai/sdk'
 import { GoogleGenAI, Type } from '@google/genai'
 import { getDatabase } from '@netlify/database'
 import type { Config } from '@netlify/functions'
+import { deriveHeroStats } from '../shared/hero-stats'
 
 export const config: Config = {
   path: '/api/unwrap',
@@ -204,9 +205,16 @@ export default async function handler(req: Request): Promise<Response> {
         SELECT * FROM developers WHERE LOWER(username) = ${rawUsername} LIMIT 1
       `
       if (existing.length > 0) {
+        const row = existing[0] as Record<string, unknown>
+        const extra = deriveHeroStats({
+          username: String(row.username ?? rawUsername),
+          commits2026: Number(row.commits_2026) || 0,
+          publicRepos: Number(row.public_repos) || 0,
+          followers: Number(row.followers) || 0,
+        })
         return Response.json({
           source: 'netlify-database-cache',
-          hero: existing[0],
+          hero: { ...row, ...extra },
         })
       }
     }
@@ -231,6 +239,17 @@ export default async function handler(req: Request): Promise<Response> {
     const repos = reposRes.data || []
     const events = eventsRes.data || []
     const metrics = computeMetrics(ghUser, repos, events)
+    const eventDates = events
+      .filter((event) => event.created_at?.startsWith('2026'))
+      .map((event) => event.created_at.slice(0, 10))
+    const heroStats = deriveHeroStats({
+      username: ghUser.login.toLowerCase(),
+      commits2026: metrics.commits_2026,
+      stars: metrics.total_stars,
+      publicRepos: ghUser.public_repos,
+      followers: ghUser.followers,
+      eventDates,
+    })
 
     const ai = new GoogleGenAI({})
     const anthropic = new Anthropic()
@@ -388,7 +407,7 @@ XP: ${metrics.xp}`
 
     return Response.json({
       source: responseSource,
-      hero: upserted[0],
+      hero: { ...(upserted[0] as Record<string, unknown>), ...heroStats },
     })
   } catch (err) {
     const message = err instanceof Error ? err.message : 'Failed to unwrap developer.'

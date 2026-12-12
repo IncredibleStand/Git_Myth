@@ -1,4 +1,4 @@
-import { useEffect, useId, useMemo, useState } from 'react'
+import { useCallback, useEffect, useId, useMemo, useRef, useState } from 'react'
 import type { CSSProperties } from 'react'
 import {
   ChevronRight,
@@ -10,26 +10,41 @@ import {
   VolumeX,
   X,
 } from 'lucide-react'
-import { HeroAvatarSvg, type AvatarState } from './HeroAvatarSvg'
+import {
+  HeroAvatarSvg,
+  resolveArchetype,
+  type Archetype,
+  type AvatarState,
+} from './HeroAvatarSvg'
 import { soundtrack } from '../utils/soundtrack'
 import type { BattleResponse, Hero } from '../types'
 
 type Side = 'challenger' | 'opponent'
 type SceneId = 'citadel' | 'ruins' | 'forge'
-type Phase = 'intro' | 'fight' | 'victory'
+type Phase = 'tape' | 'fight' | 'victory'
+type ProjectileKind = 'blade' | 'hammer' | 'orb' | 'bolt' | 'wave'
 
-interface Clash {
-  id: number
-  attacker: Side
-  label: string
-  value: number
-}
-
-interface Damage {
+interface DamagePop {
   id: number
   side: Side
-  label: string
   value: number
+  label: string
+}
+
+interface StrikeAnim {
+  id: number
+  attacker: Side
+  blocked: boolean
+  crit: boolean
+}
+
+interface RoundBeat {
+  round: number
+  attacker: Side
+  defender: Side
+  damage: number
+  blocked: boolean
+  crit: boolean
 }
 
 interface BattleStageProps {
@@ -44,21 +59,22 @@ const SCENES: { id: SceneId; label: string }[] = [
   { id: 'forge', label: 'Volcanic Forge Bridge' },
 ]
 
-const STRIKE_LABELS = [
-  'CRIT!',
-  'COMMIT SLASH!',
-  'MERGE STRIKE!',
-  'REBASE BLAST!',
-  'PUSH THROUGH!',
-]
+const ARCHETYPE_FX: Record<
+  Archetype,
+  { kind: ProjectileKind; color: string }
+> = {
+  netrunner: { kind: 'blade', color: '#ccff33' },
+  paladin: { kind: 'hammer', color: '#ffd166' },
+  chronomancer: { kind: 'orb', color: '#cbb2fe' },
+  mecha: { kind: 'bolt', color: '#38e54d' },
+  ronin: { kind: 'wave', color: '#ff3898' },
+}
 
 function clamp(value: number, min: number, max: number) {
   return Math.min(max, Math.max(min, value))
 }
 
 function HpBar({ value, align }: { value: number; align: 'left' | 'right' }) {
-  const segments = 20
-  const filled = Math.round((clamp(value, 0, 100) / 100) * segments)
   const tone =
     value > 55
       ? 'bg-[var(--accent)]'
@@ -68,18 +84,23 @@ function HpBar({ value, align }: { value: number; align: 'left' | 'right' }) {
 
   return (
     <div
-      className={`flex w-full max-w-[160px] sm:max-w-[230px] ${
-        align === 'right' ? 'justify-end' : 'justify-start'
+      className={`relative h-2.5 w-full max-w-[160px] overflow-hidden rounded-full bg-white/10 sm:max-w-[230px] ${
+        align === 'right' ? 'ml-auto' : ''
       }`}
     >
-      {Array.from({ length: segments }).map((_, i) => (
-        <span
-          key={i}
-          className={`mr-0.5 h-2 flex-1 rounded-full transition-colors duration-300 last:mr-0 ${
-            i < filled ? tone : 'bg-white/10'
-          }`}
-        />
-      ))}
+      <div
+        className={`absolute top-0 h-full rounded-full transition-[width] duration-700 ease-out ${
+          align === 'right' ? 'right-0' : 'left-0'
+        } ${tone}`}
+        style={{ width: `${clamp(value, 0, 100)}%` }}
+      />
+      <div
+        className="absolute inset-0 opacity-60"
+        style={{
+          backgroundImage:
+            'repeating-linear-gradient(90deg, transparent 0, transparent calc(5% - 1px), rgba(0,0,0,0.35) calc(5% - 1px), rgba(0,0,0,0.35) 5%)',
+        }}
+      />
     </div>
   )
 }
@@ -117,12 +138,75 @@ function FighterHud({
         </div>
       </div>
       <div
-        className={`mt-1.5 flex ${
+        className={`mt-1.5 flex items-center ${
           align === 'right' ? 'justify-end' : 'justify-start'
         }`}
       >
         <HpBar value={hp} align={align} />
+        <span className="ml-2 font-mono text-[8px] font-bold text-white/45">
+          {Math.round(hp)}%
+        </span>
       </div>
+    </div>
+  )
+}
+
+function Projectile({
+  attacker,
+  kind,
+  color,
+}: {
+  attacker: Side
+  kind: ProjectileKind
+  color: string
+}) {
+  return (
+    <div
+      className={`projectile-layer ${
+        attacker === 'challenger'
+          ? 'projectile-from-left'
+          : 'projectile-from-right'
+      }`}
+    >
+      {kind === 'orb' && (
+        <div
+          className="projectile-orb"
+          style={{
+            background: `radial-gradient(circle, #ffffff, ${color} 42%, transparent 72%)`,
+            boxShadow: `0 0 30px ${color}`,
+          }}
+        />
+      )}
+      {kind === 'blade' && (
+        <div
+          className="projectile-blade"
+          style={{
+            background: `linear-gradient(90deg, transparent, ${color}, #ffffff)`,
+            boxShadow: `0 0 22px ${color}`,
+          }}
+        />
+      )}
+      {kind === 'bolt' && (
+        <svg viewBox="0 0 80 80" className="h-full w-full">
+          <path
+            d="M12 8 L42 34 L28 38 L64 70 L34 44 L48 40 Z"
+            fill={color}
+            style={{ filter: `drop-shadow(0 0 8px ${color})` }}
+          />
+        </svg>
+      )}
+      {kind === 'hammer' && (
+        <div
+          className="projectile-hammer"
+          style={{ borderColor: color, boxShadow: `0 0 24px ${color}` }}
+        />
+      )}
+      {kind === 'wave' && (
+        <div
+          className="projectile-wave"
+          style={{ borderColor: color, boxShadow: `0 0 22px ${color}` }}
+        />
+      )}
     </div>
   )
 }
@@ -144,7 +228,12 @@ function BattleBackdrop({ scene }: { scene: SceneId }) {
         delay: (i % 8) * 0.45,
         duration: 4 + (i % 5) * 0.8,
         size: 2 + (i % 3),
-        color: scene === 'forge' ? '#ff8a00' : scene === 'ruins' ? '#cbb2fe' : '#ccff33',
+        color:
+          scene === 'forge'
+            ? '#ff8a00'
+            : scene === 'ruins'
+              ? '#cbb2fe'
+              : '#ccff33',
       })),
     [scene]
   )
@@ -221,7 +310,13 @@ function BattleBackdrop({ scene }: { scene: SceneId }) {
           cx={orb.x}
           cy={orb.y}
           r={orb.r * 0.62}
-          fill={scene === 'citadel' ? '#eaffb0' : scene === 'ruins' ? '#e7d9ff' : '#ffd0a8'}
+          fill={
+            scene === 'citadel'
+              ? '#eaffb0'
+              : scene === 'ruins'
+                ? '#e7d9ff'
+                : '#ffd0a8'
+          }
           opacity="0.28"
         />
 
@@ -255,7 +350,13 @@ function BattleBackdrop({ scene }: { scene: SceneId }) {
                 />
               ))}
             </g>
-            <path d="M0 620 Q600 556 1200 620" fill="none" stroke="#ccff33" strokeWidth="1.5" opacity="0.22" />
+            <path
+              d="M0 620 Q600 556 1200 620"
+              fill="none"
+              stroke="#ccff33"
+              strokeWidth="1.5"
+              opacity="0.22"
+            />
           </>
         )}
 
@@ -283,7 +384,13 @@ function BattleBackdrop({ scene }: { scene: SceneId }) {
               <circle cx="940" cy="372" r="3" />
               <circle cx="1120" cy="440" r="2" />
             </g>
-            <path d="M0 628 Q600 574 1200 628" fill="none" stroke="#cbb2fe" strokeWidth="1.5" opacity="0.24" />
+            <path
+              d="M0 628 Q600 574 1200 628"
+              fill="none"
+              stroke="#cbb2fe"
+              strokeWidth="1.5"
+              opacity="0.24"
+            />
           </>
         )}
 
@@ -293,9 +400,20 @@ function BattleBackdrop({ scene }: { scene: SceneId }) {
               d="M0 620 L190 432 L356 540 L536 378 L756 560 L940 438 L1200 624 Z"
               fill="#180b08"
             />
-            <path d="M476 486 L558 408 L642 486 L612 534 L506 534 Z" fill="#ff6319" opacity="0.78" />
-            <path d="M512 500 L558 446 L606 500 L586 526 L532 526 Z" fill="#ffd0a8" opacity="0.55" />
-            <path d="M0 642 Q300 592 600 632 T1200 622 L1200 700 L0 700 Z" fill="#090404" />
+            <path
+              d="M476 486 L558 408 L642 486 L612 534 L506 534 Z"
+              fill="#ff6319"
+              opacity="0.78"
+            />
+            <path
+              d="M512 500 L558 446 L606 500 L586 526 L532 526 Z"
+              fill="#ffd0a8"
+              opacity="0.55"
+            />
+            <path
+              d="M0 642 Q300 592 600 632 T1200 622 L1200 700 L0 700 Z"
+              fill="#090404"
+            />
             <g stroke="#ff6319" strokeWidth="3" opacity="0.42" fill="none">
               <path d="M120 646 Q180 622 244 652" />
               <path d="M330 676 Q392 648 456 680" />
@@ -307,7 +425,11 @@ function BattleBackdrop({ scene }: { scene: SceneId }) {
         )}
 
         <ellipse cx="600" cy="652" rx="640" ry="120" fill={`url(#${uid}-floor)`} />
-        <path d="M0 628 Q600 566 1200 628 L1200 700 L0 700 Z" fill="#050507" opacity="0.88" />
+        <path
+          d="M0 628 Q600 566 1200 628 L1200 700 L0 700 Z"
+          fill="#050507"
+          opacity="0.88"
+        />
       </svg>
 
       {embers.map((ember, i) => (
@@ -332,16 +454,12 @@ function BattleBackdrop({ scene }: { scene: SceneId }) {
 
 export function BattleStage({ result, onExit, onRematch }: BattleStageProps) {
   const challengerWon = result.outcome.winner === result.challenger.username
-  const [phase, setPhase] = useState<Phase>('intro')
-  const [round, setRound] = useState(0)
-  const [clash, setClash] = useState<Clash | null>(null)
-  const [damage, setDamage] = useState<Damage[]>([])
-  const [shaking, setShaking] = useState(false)
-  const [hp, setHp] = useState({ challenger: 100, opponent: 100 })
-  const [scene, setScene] = useState<SceneId>('citadel')
-  const [muted, setMuted] = useState(soundtrack.isMuted())
-  const [boop, setBoop] = useState<{ side: Side; id: number } | null>(null)
-  const [shared, setShared] = useState(false)
+  const firstStrike: Side =
+    result.challenger.speed >= result.opponent.speed
+      ? 'challenger'
+      : 'opponent'
+  const sameArchetype =
+    resolveArchetype(result.challenger) === resolveArchetype(result.opponent)
 
   const finalHp = {
     challenger: challengerWon
@@ -352,7 +470,61 @@ export function BattleStage({ result, onExit, onRematch }: BattleStageProps) {
       : Math.max(18, Math.min(100, result.outcome.opponent_hp_left)),
   }
 
-  const roundHp = (index: number) => {
+  const [phase, setPhase] = useState<Phase>('tape')
+  const [round, setRound] = useState(0)
+  const [hp, setHp] = useState({ challenger: 100, opponent: 100 })
+  const [beats, setBeats] = useState<RoundBeat[]>([])
+  const [ticker, setTicker] = useState<string | null>(null)
+  const [projectile, setProjectile] = useState<{
+    id: number
+    attacker: Side
+    kind: ProjectileKind
+    color: string
+  } | null>(null)
+  const [anim, setAnim] = useState<StrikeAnim | null>(null)
+  const [damage, setDamage] = useState<DamagePop[]>([])
+  const [shaking, setShaking] = useState(false)
+  const [scene, setScene] = useState<SceneId>('citadel')
+  const [muted, setMuted] = useState(soundtrack.isMuted())
+  const [boop, setBoop] = useState<{ side: Side; id: number } | null>(null)
+  const [shared, setShared] = useState(false)
+
+  const timersRef = useRef<number[]>([])
+
+  const schedule = useCallback((fn: () => void, ms: number) => {
+    const id = window.setTimeout(fn, ms)
+    timersRef.current.push(id)
+    return id
+  }, [])
+
+  const clearTimers = useCallback(() => {
+    timersRef.current.forEach((id) => window.clearTimeout(id))
+    timersRef.current = []
+  }, [])
+
+  useEffect(() => {
+    clearTimers()
+    setPhase('tape')
+    setRound(0)
+    setHp({ challenger: 100, opponent: 100 })
+    setBeats([])
+    setTicker(null)
+    setProjectile(null)
+    setAnim(null)
+    setDamage([])
+    setShaking(false)
+    setBoop(null)
+    setShared(false)
+    return clearTimers
+  }, [result.battle.id, clearTimers])
+
+  useEffect(() => {
+    if (phase !== 'tape') return
+    const timer = window.setTimeout(() => setPhase('fight'), 1500)
+    return () => window.clearTimeout(timer)
+  }, [phase])
+
+  const hpAfter = (index: number) => {
     const t = index / 3
     return {
       challenger: Math.round(100 + (finalHp.challenger - 100) * t),
@@ -360,72 +532,88 @@ export function BattleStage({ result, onExit, onRematch }: BattleStageProps) {
     }
   }
 
-  const triggerClash = (roundIndex: number) => {
+  const playRound = (roundIndex: number) => {
     const attacker: Side =
-      roundIndex === 2
+      roundIndex === 3
         ? challengerWon
           ? 'challenger'
           : 'opponent'
         : roundIndex === 1
-          ? 'challenger'
-          : 'opponent'
+          ? firstStrike
+          : firstStrike === 'challenger'
+            ? 'opponent'
+            : 'challenger'
+    const defender: Side = attacker === 'challenger' ? 'opponent' : 'challenger'
     const attackerHero =
       attacker === 'challenger' ? result.challenger : result.opponent
-    const defender: Side = attacker === 'challenger' ? 'opponent' : 'challenger'
-    const value = Math.max(
-      88,
-      Math.round(attackerHero.attack * (2.6 + roundIndex * 0.4))
+    const fx = ARCHETYPE_FX[resolveArchetype(attackerHero)]
+    const blocked = roundIndex === 2
+    const crit = roundIndex === 3
+    const baseDamage = Math.max(
+      24,
+      Math.round(attackerHero.attack * 0.42 + roundIndex * 9)
     )
-    const label = STRIKE_LABELS[(roundIndex - 1) % STRIKE_LABELS.length]
+    const value = Math.round(baseDamage * (crit ? 1.5 : blocked ? 0.4 : 1))
     const id = Date.now() + roundIndex
 
-    setClash({ id, attacker, label, value })
-    setDamage((prev) => [...prev, { id, side: defender, label, value }])
-    setShaking(true)
-    setHp(roundHp(roundIndex))
-    soundtrack.playSfx('clash')
-    window.setTimeout(() => soundtrack.playSfx('slash'), 90)
-    window.setTimeout(() => setShaking(false), 340)
-    window.setTimeout(() => setClash(null), 620)
-    window.setTimeout(
-      () => setDamage((prev) => prev.filter((item) => item.id !== id)),
-      1350
+    setRound(roundIndex)
+    setTicker(
+      `ROUND ${roundIndex} OF 3 — @${attackerHero.username} unleashes ${attackerHero.top_language} ${attackerHero.signature_weapon}!`
     )
+    setProjectile({ id, attacker, kind: fx.kind, color: fx.color })
+    soundtrack.playSfx('whoosh')
+
+    schedule(() => {
+      setProjectile(null)
+      setAnim({ id, attacker, blocked, crit })
+      setDamage((prev) => [
+        ...prev,
+        {
+          id,
+          side: defender,
+          value,
+          label: blocked ? 'BLOCKED' : crit ? 'CRIT!' : 'SLASH!',
+        },
+      ])
+      setShaking(true)
+      setHp(hpAfter(roundIndex))
+      setBeats((prev) => [
+        ...prev,
+        { round: roundIndex, attacker, defender, damage: value, blocked, crit },
+      ])
+      setTicker(
+        blocked
+          ? `ROUND ${roundIndex} OF 3 — @${attackerHero.username} strikes, but @${defender === 'challenger' ? result.challenger.username : result.opponent.username} shields the blow!`
+          : crit
+            ? `ROUND ${roundIndex} OF 3 — FINISHER! @${attackerHero.username} lands a critical ${value} DMG blow!`
+            : `ROUND ${roundIndex} OF 3 — @${attackerHero.username} lands ${value} DMG!`
+      )
+      soundtrack.playSfx(blocked ? 'hit' : crit ? 'clash' : 'slash')
+      schedule(() => setShaking(false), 320)
+      schedule(() => setAnim(null), 650)
+      schedule(
+        () => setDamage((prev) => prev.filter((item) => item.id !== id)),
+        1600
+      )
+    }, 1200)
   }
 
   useEffect(() => {
-    setPhase('intro')
-    setRound(0)
-    setClash(null)
-    setDamage([])
-    setHp({ challenger: 100, opponent: 100 })
-    setBoop(null)
-    setShared(false)
-
+    if (phase !== 'fight') return
     const timers = [
+      window.setTimeout(() => playRound(1), 200),
+      window.setTimeout(() => playRound(2), 2300),
+      window.setTimeout(() => playRound(3), 4400),
       window.setTimeout(() => {
-        setPhase('fight')
-        setRound(1)
-        triggerClash(1)
-      }, 950),
-      window.setTimeout(() => {
-        setRound(2)
-        triggerClash(2)
-      }, 1900),
-      window.setTimeout(() => {
-        setRound(3)
-        triggerClash(3)
-      }, 2850),
-      window.setTimeout(() => {
-        setPhase('victory')
         setHp(finalHp)
+        setTicker(null)
+        setPhase('victory')
         soundtrack.playSfx('victory')
-      }, 3850),
+      }, 6500),
     ]
-
     return () => timers.forEach((timer) => window.clearTimeout(timer))
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [result.battle.id])
+  }, [phase, result.battle.id])
 
   useEffect(() => {
     const previousOverflow = document.body.style.overflow
@@ -440,6 +628,8 @@ export function BattleStage({ result, onExit, onRematch }: BattleStageProps) {
     }
   }, [onExit])
 
+  useEffect(() => clearTimers, [clearTimers])
+
   const stateFor = (side: Side): AvatarState => {
     if (boop?.side === side) return 'taunt'
     if (phase === 'victory') {
@@ -447,8 +637,8 @@ export function BattleStage({ result, onExit, onRematch }: BattleStageProps) {
         ? 'victory'
         : 'defeat'
     }
-    if (clash?.attacker === side) return 'attack'
-    if (clash) return 'hit'
+    if (anim?.attacker === side) return 'attack'
+    if (anim) return 'hit'
     return 'idle'
   }
 
@@ -490,13 +680,6 @@ export function BattleStage({ result, onExit, onRematch }: BattleStageProps) {
   }
 
   const sceneLabel = SCENES.find((item) => item.id === scene)?.label ?? ''
-  const winnerSide: Side = challengerWon ? 'challenger' : 'opponent'
-
-  const roundLog = [
-    `${result.challenger.hero_class} opens with a ${result.challenger.signature_weapon} feint.`,
-    `${result.opponent.hero_class} answers with a commit-chain counter.`,
-    `@${result.outcome.winner} closes the duel in ${result.outcome.rounds} rounds.`,
-  ]
 
   return (
     <div className="fixed inset-0 z-50 overflow-hidden bg-[#070709] text-white">
@@ -527,7 +710,11 @@ export function BattleStage({ result, onExit, onRematch }: BattleStageProps) {
               aria-label={muted ? 'Unmute arena' : 'Mute arena'}
               className="mr-2 flex h-9 w-9 items-center justify-center rounded-full border border-white/15 bg-black/45 text-white/70 backdrop-blur transition-colors hover:border-[var(--accent)] hover:text-white"
             >
-              {muted ? <VolumeX className="h-4 w-4" /> : <Volume2 className="h-4 w-4" />}
+              {muted ? (
+                <VolumeX className="h-4 w-4" />
+              ) : (
+                <Volume2 className="h-4 w-4" />
+              )}
             </button>
             <button
               type="button"
@@ -548,7 +735,12 @@ export function BattleStage({ result, onExit, onRematch }: BattleStageProps) {
               <div className="rounded-full border border-white/15 bg-black/45 px-2.5 py-1 font-display text-[10px] font-extrabold uppercase tracking-wider backdrop-blur sm:text-xs">
                 Round {Math.max(1, round)}
               </div>
-              <div className="mt-1 font-mono text-[8px] text-white/35">/ 03</div>
+              <div className="mt-1 font-mono text-[8px] uppercase text-white/35">
+                {firstStrike === 'challenger'
+                  ? result.challenger.username
+                  : result.opponent.username}{' '}
+                first
+              </div>
             </div>
             <FighterHud hero={result.opponent} hp={hp.opponent} align="right" />
           </div>
@@ -556,26 +748,41 @@ export function BattleStage({ result, onExit, onRematch }: BattleStageProps) {
 
         {/* Stage */}
         <div className={`relative flex-1 ${shaking ? 'arena-shake' : ''}`}>
-          {/* Center clash */}
-          {clash && (
+          {/* Round & action ticker */}
+          {ticker && phase === 'fight' && (
             <div
-              key={clash.id}
-              className="pointer-events-none absolute left-1/2 top-[43%] z-30 -translate-x-1/2 -translate-y-1/2"
+              key={ticker}
+              className="pointer-events-none absolute left-1/2 top-[3%] z-30 w-[94%] max-w-2xl -translate-x-1/2 text-center"
             >
-              <div className="spark-stack">
-                <div className="spark-core" />
-                <div className="spark-ring" />
-              </div>
-              <div className="damage-number absolute left-1/2 top-0 -translate-x-1/2 whitespace-nowrap text-center font-display text-lg font-extrabold text-[var(--accent)] drop-shadow-[0_2px_10px_rgba(0,0,0,0.9)] sm:text-2xl">
-                -{clash.value}
-                <span className="ml-2 font-mono text-[10px] font-bold uppercase text-white sm:text-xs">
-                  {clash.label}
-                </span>
+              <div className="animate-slideDown inline-block rounded-full border border-white/15 bg-black/65 px-3 py-1.5 font-mono text-[9px] font-bold uppercase leading-relaxed text-white backdrop-blur sm:text-[10px]">
+                {ticker}
               </div>
             </div>
           )}
 
-          {/* Floating damage numbers on the defender */}
+          {/* Projectile */}
+          {projectile && (
+            <Projectile
+              key={projectile.id}
+              attacker={projectile.attacker}
+              kind={projectile.kind}
+              color={projectile.color}
+            />
+          )}
+
+          {/* Shield pulse */}
+          {anim?.blocked && (
+            <div
+              key={`shield-${anim.id}`}
+              className={`pointer-events-none absolute top-[40%] z-30 ${
+                anim.attacker === 'challenger' ? 'right-[16%]' : 'left-[16%]'
+              }`}
+            >
+              <div className="shield-ring" />
+            </div>
+          )}
+
+          {/* Floating damage numbers */}
           {damage.map((item) => (
             <div
               key={item.id}
@@ -595,7 +802,9 @@ export function BattleStage({ result, onExit, onRematch }: BattleStageProps) {
           {/* Fighters */}
           <div
             className={`absolute inset-x-0 flex items-end justify-between px-[4%] transition-all duration-500 sm:px-[9%] ${
-              phase === 'victory' ? 'bottom-[34%] sm:bottom-[32%]' : 'bottom-[13%] sm:bottom-[11%]'
+              phase === 'victory'
+                ? 'bottom-[40%] sm:bottom-[36%]'
+                : 'bottom-[8%] sm:bottom-[7%]'
             }`}
           >
             <button
@@ -608,7 +817,7 @@ export function BattleStage({ result, onExit, onRematch }: BattleStageProps) {
                 hero={result.challenger}
                 state={stateFor('challenger')}
                 side="left"
-                className="mx-auto w-[34vw] max-w-[300px] min-w-[108px] transition-transform duration-300 group-hover:-translate-y-1"
+                className="mx-auto w-[32vw] max-w-[280px] min-w-[108px] transition-transform duration-300 group-hover:-translate-y-1"
               />
               <div className="pointer-events-none mt-1 font-mono text-[8px] uppercase tracking-wider text-white/30">
                 tap to taunt
@@ -625,7 +834,8 @@ export function BattleStage({ result, onExit, onRematch }: BattleStageProps) {
                 hero={result.opponent}
                 state={stateFor('opponent')}
                 side="right"
-                className="mx-auto w-[34vw] max-w-[300px] min-w-[108px] transition-transform duration-300 group-hover:-translate-y-1"
+                alt={sameArchetype}
+                className="mx-auto w-[32vw] max-w-[280px] min-w-[108px] transition-transform duration-300 group-hover:-translate-y-1"
               />
               <div className="pointer-events-none mt-1 font-mono text-[8px] uppercase tracking-wider text-white/30">
                 tap to taunt
@@ -651,29 +861,123 @@ export function BattleStage({ result, onExit, onRematch }: BattleStageProps) {
             ))}
           </div>
 
-          {/* Intro banner */}
-          {phase === 'intro' && (
-            <div className="absolute inset-0 z-40 flex flex-col items-center justify-center bg-[#070709]/55 px-4 backdrop-blur-[2px]">
-              <div className="mask-line w-full text-center">
-                <div className="mask-reveal font-display text-[clamp(1.7rem,8vw,5rem)] font-extrabold uppercase leading-[0.9] tracking-tight">
-                  {result.challenger.username}
+          {/* Tale of the Tape */}
+          {phase === 'tape' && (
+            <div className="absolute inset-0 z-40 flex items-center justify-center bg-[#070709]/70 px-3 backdrop-blur-sm sm:px-6">
+              <div className="animate-scalePop w-full max-w-2xl rounded-3xl border border-white/15 bg-[#0b0b10]/95 p-4 shadow-[0_20px_80px_rgba(0,0,0,0.8)] sm:p-7">
+                <div className="mb-3 flex items-center justify-between">
+                  <div className="font-mono text-[9px] uppercase tracking-[0.3em] text-[var(--accent)] sm:text-[10px]">
+                    Tale of the Tape
+                  </div>
+                  <div className="font-mono text-[8px] uppercase text-white/35">
+                    2026 GitHub History
+                  </div>
                 </div>
-              </div>
-              <div className="my-2 font-display text-[clamp(2.4rem,11vw,6rem)] font-extrabold leading-none text-[var(--accent)] sm:my-3">
-                VS
-              </div>
-              <div className="mask-line w-full text-center">
-                <div className="mask-reveal delay-1 font-display text-[clamp(1.7rem,8vw,5rem)] font-extrabold uppercase leading-[0.9] tracking-tight text-stroke">
-                  {result.opponent.username}
+
+                <div className="mb-4 flex items-center justify-between">
+                  <div className="min-w-0 flex-1">
+                    <div className="truncate font-display text-lg font-extrabold sm:text-2xl">
+                      @{result.challenger.username}
+                    </div>
+                    <div className="truncate font-mono text-[8px] uppercase text-white/40 sm:text-[9px]">
+                      {result.challenger.hero_class}
+                    </div>
+                  </div>
+                  <div className="mx-2 flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-[var(--accent)] font-mono text-[10px] font-black text-[#09090b] sm:mx-4 sm:h-11 sm:w-11">
+                    VS
+                  </div>
+                  <div className="min-w-0 flex-1 text-right">
+                    <div className="truncate font-display text-lg font-extrabold sm:text-2xl">
+                      @{result.opponent.username}
+                    </div>
+                    <div className="truncate font-mono text-[8px] uppercase text-white/40 sm:text-[9px]">
+                      {result.opponent.hero_class}
+                    </div>
+                  </div>
                 </div>
-              </div>
-              <div className="mt-4 flex flex-wrap items-center justify-center font-mono text-[9px] uppercase tracking-wider text-white/50 sm:text-[10px]">
-                <span className="mr-2 mb-1 rounded-full border border-white/15 px-2.5 py-1">
-                  {result.challenger.hero_class}
-                </span>
-                <span className="mb-1 rounded-full border border-white/15 px-2.5 py-1">
-                  {result.opponent.hero_class}
-                </span>
+
+                <div className="space-y-2.5">
+                  {[
+                    {
+                      label: 'ATK',
+                      sub: 'Commit Volume Power',
+                      a: result.challenger.attack,
+                      b: result.opponent.attack,
+                    },
+                    {
+                      label: 'DEF',
+                      sub: 'Repo & Streak Armor',
+                      a: result.challenger.defense,
+                      b: result.opponent.defense,
+                    },
+                    {
+                      label: 'SPD',
+                      sub: 'Strike Priority',
+                      a: result.challenger.speed,
+                      b: result.opponent.speed,
+                    },
+                  ].map((stat) => (
+                    <div key={stat.label}>
+                      <div className="mb-1 flex items-center justify-between font-mono text-[9px] uppercase">
+                        <span
+                          className={`font-bold ${
+                            stat.a >= stat.b
+                              ? 'text-[var(--accent)]'
+                              : 'text-white/60'
+                          }`}
+                        >
+                          {stat.a}
+                        </span>
+                        <span className="text-white/40">
+                          {stat.label} • {stat.sub}
+                        </span>
+                        <span
+                          className={`font-bold ${
+                            stat.b >= stat.a
+                              ? 'text-[var(--accent)]'
+                              : 'text-white/60'
+                          }`}
+                        >
+                          {stat.b}
+                        </span>
+                      </div>
+                      <div className="flex h-1.5 w-full overflow-hidden rounded-full bg-white/10">
+                        <div
+                          className="mr-0.5 h-full rounded-full bg-[var(--accent)]"
+                          style={{
+                            width: `${(stat.a / Math.max(1, stat.a + stat.b)) * 100}%`,
+                          }}
+                        />
+                        <div
+                          className="h-full rounded-full bg-[#ff3898]"
+                          style={{
+                            width: `${(stat.b / Math.max(1, stat.a + stat.b)) * 100}%`,
+                          }}
+                        />
+                      </div>
+                    </div>
+                  ))}
+                </div>
+
+                <div className="mt-4 flex items-center justify-between">
+                  <div className="flex min-w-0 items-center font-mono text-[9px] uppercase text-white/50">
+                    <span className="mr-1.5 h-1.5 w-1.5 shrink-0 animate-pulse rounded-full bg-[var(--accent)]" />
+                    <span className="truncate">
+                      @
+                      {firstStrike === 'challenger'
+                        ? result.challenger.username
+                        : result.opponent.username}{' '}
+                      strikes first!
+                    </span>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => setPhase('fight')}
+                    className="ml-2 shrink-0 rounded-full bg-[var(--accent)] px-5 py-2 font-mono text-[10px] font-bold uppercase text-[#09090b]"
+                  >
+                    FIGHT!
+                  </button>
+                </div>
               </div>
             </div>
           )}
@@ -691,7 +995,7 @@ export function BattleStage({ result, onExit, onRematch }: BattleStageProps) {
                     style={
                       {
                         left: challengerWon ? '24%' : '76%',
-                        top: '56%',
+                        top: '46%',
                         '--dx': `${Math.cos(angle) * distance}px`,
                         '--dy': `${Math.sin(angle) * distance}px`,
                         animationDelay: `${(index % 6) * 0.07}s`,
@@ -707,42 +1011,63 @@ export function BattleStage({ result, onExit, onRematch }: BattleStageProps) {
             </div>
           )}
 
-          {/* Victory panel */}
+          {/* Victory card */}
           {phase === 'victory' && (
             <div className="absolute inset-x-0 bottom-0 z-40 px-2 pb-2 sm:px-5 sm:pb-5">
-              <div className="animate-slideUpFade mx-auto max-h-[44vh] w-full max-w-3xl overflow-y-auto rounded-[2rem] border border-white/15 bg-[#0b0b10]/95 p-4 shadow-[0_20px_80px_rgba(0,0,0,0.75)] backdrop-blur-xl sm:p-6">
+              <div className="animate-slideUpFade mx-auto max-h-[56vh] w-full max-w-3xl overflow-y-auto rounded-[2rem] border border-white/15 bg-[#0b0b10]/95 p-4 shadow-[0_20px_80px_rgba(0,0,0,0.75)] backdrop-blur-xl sm:p-6">
                 <div className="mb-3 flex items-center justify-between">
                   <div className="inline-flex items-center rounded-full bg-[var(--accent)] px-3 py-1 font-mono text-[9px] font-bold uppercase text-[#09090b] sm:text-[10px]">
                     <Crown className="mr-1.5 h-3 w-3" />
                     Victory
                   </div>
-                  <div className="font-mono text-[9px] uppercase text-white/40 sm:text-[10px]">
-                    {result.outcome.rounds} rounds • {sceneLabel}
+                  <div className="inline-flex items-center rounded-full border border-[var(--accent)]/40 bg-[var(--accent)]/10 px-3 py-1 font-mono text-[9px] font-bold uppercase text-[var(--accent)] sm:text-[10px]">
+                    +150 XP
                   </div>
                 </div>
 
-                <h2 className="mb-2 font-display text-2xl font-extrabold leading-[0.95] tracking-tight sm:text-4xl">
-                  @{result.outcome.winner}
-                  <span className="ml-2 text-[var(--accent)]">TAKES THE CROWN.</span>
+                <h2 className="mb-1 font-display text-[clamp(1.6rem,6vw,2.6rem)] font-extrabold leading-[0.95] tracking-tight">
+                  @{result.outcome.winner}{' '}
+                  <span className="text-[var(--accent)]">TAKES THE CROWN</span>
                 </h2>
+                <div className="mb-4 font-mono text-[9px] uppercase tracking-wider text-white/40">
+                  3-Round Match Breakdown • {sceneLabel}
+                </div>
 
-                <p className="mb-4 max-w-2xl text-sm leading-relaxed text-white/70">
-                  {result.commentary}
-                </p>
-
-                <div className="mb-4 space-y-1.5">
-                  {roundLog.map((line, index) => (
+                <div className="mb-4 grid grid-cols-1 sm:grid-cols-3">
+                  {beats.map((beat) => (
                     <div
-                      key={index}
-                      className="flex items-start font-mono text-[10px] leading-relaxed text-white/55 sm:text-[11px]"
+                      key={beat.round}
+                      className="mb-2 rounded-2xl border border-white/10 bg-white/[0.03] p-2.5 sm:mb-0 sm:mr-2 sm:last:mr-0"
                     >
-                      <span className="mr-2 shrink-0 font-bold text-[var(--accent)]">
-                        0{index + 1}
-                      </span>
-                      <span>{line}</span>
+                      <div className="mb-1 flex items-center justify-between font-mono text-[8px] uppercase text-white/35">
+                        <span>Round {beat.round}</span>
+                        <span>
+                          {beat.blocked
+                            ? 'Blocked'
+                            : beat.crit
+                              ? 'Critical'
+                              : 'Hit'}
+                        </span>
+                      </div>
+                      <div className="flex items-center justify-between">
+                        <span className="truncate font-display text-[11px] font-bold">
+                          @{beat.attacker === 'challenger' ? result.challenger.username : result.opponent.username}
+                        </span>
+                        <span
+                          className={`ml-2 font-mono text-[10px] font-bold ${
+                            beat.blocked ? 'text-[#cbb2fe]' : 'text-[#ccff33]'
+                          }`}
+                        >
+                          -{beat.damage}
+                        </span>
+                      </div>
                     </div>
                   ))}
                 </div>
+
+                <p className="mb-4 text-sm leading-relaxed text-white/70">
+                  {result.commentary}
+                </p>
 
                 <div className="flex flex-wrap">
                   <button
@@ -774,9 +1099,12 @@ export function BattleStage({ result, onExit, onRematch }: BattleStageProps) {
                 <div className="mt-1 flex items-center justify-between font-mono text-[8px] uppercase text-white/25 sm:text-[9px]">
                   <span className="flex items-center">
                     <Swords className="mr-1 h-3 w-3" />
-                    {challengerWon ? result.opponent.username : result.challenger.username} kneels
+                    {challengerWon
+                      ? result.opponent.username
+                      : result.challenger.username}{' '}
+                    kneels
                   </span>
-                  <span>Champion: @{winnerSide === 'challenger' ? result.challenger.username : result.opponent.username}</span>
+                  <span>Champion: @{result.outcome.winner}</span>
                 </div>
               </div>
             </div>

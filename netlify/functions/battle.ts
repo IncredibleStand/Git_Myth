@@ -166,6 +166,12 @@ Keep it energetic, developer-themed, and exactly 3 sentences.`
       RETURNING *
     `
 
+    await db.sql`
+      UPDATE developers
+      SET xp = xp + 150
+      WHERE LOWER(username) = ${outcome.winner.toLowerCase()}
+    `
+
     return Response.json({
       battle: inserted[0],
       challenger,

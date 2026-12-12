@@ -17,6 +17,7 @@ function escapeAttr(str: string): string {
 
 export default async function handler(req: Request): Promise<Response> {
   const url = new URL(req.url)
+  const canonical = 'https://commit-quest.netlify.app'
   const heroMatch = url.pathname.match(/^\/hero\/([^/]+)/)
   const vsMatch = url.pathname.match(/^\/vs\/([^/]+)/)
   const battleMatch = url.pathname.match(/^\/battle\/([^/]+)\/([^/]+)/)
@@ -24,13 +25,13 @@ export default async function handler(req: Request): Promise<Response> {
   let title = "CommitQuest '26 — 2026 Developer RPG & Unwrapped"
   let description =
     'Forge your 2026 GitHub history into an interactive RPG chronicle and head-to-head arena.'
-  let ogImage = `${url.origin}/api/og?user=commit-quest`
+  let ogImage = `${canonical}/api/og?user=commit-quest&v=3`
 
   try {
     const db = getDatabase()
     if (heroMatch && heroMatch[1]) {
       const username = decodeURIComponent(heroMatch[1]).toLowerCase()
-      ogImage = `${url.origin}/api/og?user=${encodeURIComponent(username)}`
+      ogImage = `${canonical}/api/og?user=${encodeURIComponent(username)}&v=3`
       const rows = (await db.sql`
         SELECT username, hero_class, level, commits_2026
         FROM developers
@@ -49,13 +50,13 @@ export default async function handler(req: Request): Promise<Response> {
       const username = decodeURIComponent(vsMatch[1]).toLowerCase()
       title = `Can you beat @${username}? — CommitQuest 2026`
       description = `Compare your 2026 GitHub stats against @${username} and clash in the CommitQuest Arena.`
-      ogImage = `${url.origin}/api/og?user=${encodeURIComponent(username)}`
+      ogImage = `${canonical}/api/og?user=${encodeURIComponent(username)}&v=3`
     } else if (battleMatch && battleMatch[1] && battleMatch[2]) {
       const c = decodeURIComponent(battleMatch[1]).toLowerCase()
       const o = decodeURIComponent(battleMatch[2]).toLowerCase()
       title = `@${c} vs @${o} — CommitQuest 2026 Arena`
       description = `Head-to-head 2026 RPG duel between @${c} and @${o}.`
-      ogImage = `${url.origin}/api/og?challenger=${encodeURIComponent(c)}&opponent=${encodeURIComponent(o)}`
+      ogImage = `${canonical}/api/og?challenger=${encodeURIComponent(c)}&opponent=${encodeURIComponent(o)}&v=3`
     }
   } catch {
     // Fallback to default metadata
@@ -77,11 +78,16 @@ export default async function handler(req: Request): Promise<Response> {
     <meta property="og:title" content="${escapeAttr(title)}" />
     <meta property="og:description" content="${escapeAttr(description)}" />
     <meta property="og:image" content="${escapeAttr(ogImage)}" />
+    <meta property="og:image:type" content="image/png" />
+    <meta property="og:image:width" content="1200" />
+    <meta property="og:image:height" content="630" />
+    <meta property="og:image:alt" content="${escapeAttr(title)}" />
     <meta property="og:url" content="${escapeAttr(url.href)}" />
     <meta name="twitter:card" content="summary_large_image" />
     <meta name="twitter:title" content="${escapeAttr(title)}" />
     <meta name="twitter:description" content="${escapeAttr(description)}" />
     <meta name="twitter:image" content="${escapeAttr(ogImage)}" />
+    <meta name="twitter:image:alt" content="${escapeAttr(title)}" />
   `
 
   const injected = html
