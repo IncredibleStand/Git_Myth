@@ -4,14 +4,13 @@ import type {
   PointerEvent as ReactPointerEvent,
   ReactNode,
 } from 'react'
-import { RefreshCw, Sparkles, Swords, Trophy } from 'lucide-react'
-import { BattleStage } from './components/BattleStage'
-import { HeroAvatarSvg, type AvatarHero } from './components/HeroAvatarSvg'
+import { Sparkles, Trophy } from 'lucide-react'
+import { QuestRealm3D } from './components/QuestRealm3D'
 import { StoryDeckModal } from './components/StoryDeckModal'
 import { SummoningRitual } from './components/SummoningRitual'
 import { VsChallengeView } from './components/VsChallengeView'
 import { soundtrack } from './utils/soundtrack'
-import type { BattleResponse, Hero, LeaderboardResponse } from './types'
+import type { Hero, LeaderboardResponse } from './types'
 
 interface Preset {
   handle: string
@@ -115,16 +114,39 @@ const MYTH_LOOKS: { className: string; style: CSSProperties }[] = [
   },
 ]
 
-function presetAvatar(preset: Preset): AvatarHero {
-  return {
-    username: preset.handle,
-    avatar_url: `https://github.com/${preset.handle}.png`,
-    top_language: preset.language,
-    hero_class: preset.heroClass,
-    signature_weapon: preset.weapon,
-    attack: 82,
-    level: preset.level,
-  }
+const FALLBACK_HERO: Hero = {
+  username: 'biilmann',
+  avatar_url: 'https://github.com/biilmann.png',
+  name: 'Mathias Biilmann',
+  public_repos: 124,
+  followers: 3600,
+  commits_2026: 1797,
+  top_language: 'TypeScript',
+  hero_class: 'Deploy Paladin',
+  hero_title: 'Architect of the Edge',
+  level: 88,
+  xp: 128400,
+  attack: 92,
+  defense: 84,
+  speed: 88,
+  signature_weapon: 'Edge Function Blade',
+  saga: 'A saga of shipped edges and improbable uptime.',
+  roast: 'Once deployed on a Friday and called it a strategy.',
+  quest_2027: 'To make the edge feel like home.',
+  models_used: [],
+  longest_streak: 27,
+  active_days: 221,
+  best_month: 'August',
+  best_day: 'Thursday',
+  stars: 281000,
+  stats_2025: {
+    commits: 720,
+    longest_streak: 14,
+    active_days: 129,
+    best_month: 'December',
+    best_day: 'Thursday',
+    stars: 94000,
+  },
 }
 
 function Magnetic({
@@ -186,10 +208,10 @@ function MarqueePill({
         @{entry.username}
       </span>
       <span className="mx-2 text-[var(--accent)]">•</span>
-      <span className="font-mono text-[9px] uppercase text-white/45">
+      <span className="font-mono text-[9px] uppercase text-zinc-300">
         {entry.hero_class}
       </span>
-      <span className="ml-2 rounded-full bg-white/10 px-2 py-0.5 font-mono text-[9px] text-white/70">
+      <span className="ml-2 rounded-full bg-white/10 px-2 py-0.5 font-mono text-[9px] text-zinc-200">
         LVL {entry.level}
       </span>
       <span className="ml-2 font-mono text-[9px] font-bold text-[var(--accent)]">
@@ -276,8 +298,7 @@ export function App() {
   const toastTimerRef = useRef<number | null>(null)
   const logoTimerRef = useRef<number | null>(null)
   const logoClicksRef = useRef(0)
-  const duelRequestRef = useRef(0)
-  const vsRouteHandledRef = useRef(false)
+  const vsLoadInFlightRef = useRef<string | null>(null)
 
   const [usernameInput, setUsernameInput] = useState('')
   const [summoningUser, setSummoningUser] = useState('')
@@ -286,18 +307,25 @@ export function App() {
   const [loadingHero, setLoadingHero] = useState(false)
   const [heroError, setHeroError] = useState<string | null>(null)
 
-  const [challengerInput, setChallengerInput] = useState('biilmann')
-  const [opponentInput, setOpponentInput] = useState('wadewegner')
-  const [battleResult, setBattleResult] = useState<BattleResponse | null>(null)
-  const [loadingBattle, setLoadingBattle] = useState(false)
-  const [battleError, setBattleError] = useState<string | null>(null)
-  const [battleStageOpen, setBattleStageOpen] = useState(false)
+  const [realmHero, setRealmHero] = useState<Hero | null>(null)
+  const [realmFriend, setRealmFriend] = useState<Hero | null>(null)
+  const [isRealmOpen, setIsRealmOpen] = useState(false)
 
   const [leaderboard, setLeaderboard] = useState<LeaderboardResponse | null>(null)
+  const [isVsPageOpen, setIsVsPageOpen] = useState(
+    () =>
+      typeof window !== 'undefined' && /^\/vs\//.test(window.location.pathname)
+  )
+  const [vsTarget, setVsTarget] = useState(() => {
+    if (typeof window === 'undefined') return ''
+    const match = window.location.pathname.match(/^\/vs\/([^/]+)/)
+    return match?.[1] ? decodeURIComponent(match[1]) : ''
+  })
   const [vsHero, setVsHero] = useState<Hero | null>(null)
   const [vsFriend, setVsFriend] = useState<Hero | null>(null)
   const [loadingFriend, setLoadingFriend] = useState(false)
   const [vsCompareError, setVsCompareError] = useState<string | null>(null)
+  const [vsLoadError, setVsLoadError] = useState<string | null>(null)
 
   const [overdrive, setOverdrive] = useState(false)
   const [burstKey, setBurstKey] = useState(0)
@@ -367,15 +395,14 @@ export function App() {
     [fetchLeaderboard]
   )
 
-  const fetchHeroProfile = useCallback(
-    async (targetUsername: string): Promise<Hero | null> => {
-      const clean = targetUsername.trim().replace(/^@/, '').toLowerCase()
-      if (!clean) return null
-      const knownHero = leaderboard?.developers?.find(
-        (dev) => dev.username.toLowerCase() === clean
-      )
-      if (knownHero) return knownHero
-
+  const forgeHeroProfile = useCallback(
+    async (
+      targetUsername: string
+    ): Promise<{ hero: Hero | null; status: number; error?: string }> => {
+      const clean = targetUsername.trim().replace(/^@+/, '').toLowerCase()
+      if (!clean) {
+        return { hero: null, status: 400, error: 'Enter a GitHub username.' }
+      }
       try {
         const res = await fetch('/api/unwrap', {
           method: 'POST',
@@ -383,95 +410,74 @@ export function App() {
           body: JSON.stringify({ username: clean }),
         })
         const data = (await res.json()) as { hero?: Hero; error?: string }
-        return res.ok && data.hero ? data.hero : null
+        if (res.ok && data.hero) return { hero: data.hero, status: 200 }
+        return { hero: null, status: res.status, error: data.error }
       } catch {
-        return null
+        return { hero: null, status: 0, error: 'Network error.' }
       }
     },
-    [leaderboard]
+    []
   )
 
   const openVsChallenge = useCallback(
     async (targetUsername: string) => {
-      const clean = targetUsername.trim().replace(/^@/, '').toLowerCase()
+      const clean = targetUsername.trim().replace(/^@+/, '').toLowerCase()
       if (!clean) return
-      const profile = await fetchHeroProfile(clean)
-      if (profile) {
-        setVsHero(profile)
+      setIsVsPageOpen(true)
+      setVsTarget(clean)
+      setVsLoadError(null)
+      const knownHero = leaderboard?.developers?.find(
+        (dev) => dev.username.toLowerCase() === clean
+      )
+      if (knownHero) {
+        setVsHero(knownHero)
         window.history.replaceState(null, '', `/vs/${clean}`)
+        return
+      }
+      const forged = await forgeHeroProfile(clean)
+      if (forged.hero) {
+        setVsHero(forged.hero)
+        window.history.replaceState(null, '', `/vs/${clean}`)
+        void fetchLeaderboard()
       } else {
-        showToast('Could not summon that legend.')
+        setVsLoadError(
+          forged.status === 404
+            ? `Could not find GitHub user @${clean}. Check the handle and try again.`
+            : forged.error || `Could not forge @${clean}. Try again in a moment.`
+        )
       }
     },
-    [fetchHeroProfile, showToast]
+    [leaderboard, forgeHeroProfile, fetchLeaderboard]
   )
 
   const handleCompareFriend = async (friendUsername: string) => {
+    const clean = friendUsername.trim().replace(/^@+/, '').toLowerCase()
+    if (!clean) return
     setLoadingFriend(true)
     setVsCompareError(null)
-    const profile = await fetchHeroProfile(friendUsername)
-    if (profile) {
-      setVsFriend(profile)
+    const forged = await forgeHeroProfile(clean)
+    if (forged.hero) {
+      setVsFriend(forged.hero)
+      void fetchLeaderboard()
+    } else if (forged.status === 404) {
+      setVsCompareError(
+        `Could not find GitHub user @${clean}. Check the handle and try again.`
+      )
     } else {
-      setVsCompareError('Could not find that GitHub legend. Try another username.')
+      setVsCompareError(
+        forged.error || `Could not forge @${clean}. Try again in a moment.`
+      )
     }
     setLoadingFriend(false)
   }
 
-  const handleSettleDuel = () => {
-    if (!vsHero || !vsFriend) return
-    const challenger = vsHero.username
-    const opponent = vsFriend.username
+  const closeVsPage = () => {
+    setIsVsPageOpen(false)
     setVsHero(null)
     setVsFriend(null)
+    setVsCompareError(null)
+    setVsLoadError(null)
     window.history.replaceState(null, '', '/')
-    void startDuel(challenger, opponent)
-  }
-
-  const runBattle = async (
-    challenger: string,
-    opponent: string
-  ): Promise<BattleResponse | null> => {
-    const c = challenger.trim().replace(/^@/, '').toLowerCase()
-    const o = opponent.trim().replace(/^@/, '').toLowerCase()
-    if (!c || !o) return null
-
-    setChallengerInput(c)
-    setOpponentInput(o)
-    setLoadingBattle(true)
-    setBattleError(null)
-
-    try {
-      const res = await fetch('/api/battle', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ challenger: c, opponent: o }),
-      })
-      const data = (await res.json()) as BattleResponse & { error?: string }
-      if (!res.ok || !data.battle) {
-        throw new Error(data.error || 'Battle failed.')
-      }
-      setBattleResult(data)
-      void fetchLeaderboard()
-      return data
-    } catch (err) {
-      setBattleError(err instanceof Error ? err.message : 'Battle failed.')
-      return null
-    } finally {
-      setLoadingBattle(false)
-    }
-  }
-
-  const startDuel = async (challenger: string, opponent: string) => {
-    const requestId = duelRequestRef.current + 1
-    duelRequestRef.current = requestId
-    const data = await runBattle(challenger, opponent)
-    if (data && requestId === duelRequestRef.current) setBattleStageOpen(true)
-  }
-
-  const closeBattleStage = () => {
-    duelRequestRef.current += 1
-    setBattleStageOpen(false)
   }
 
   const sortedDevelopers = useMemo(
@@ -479,13 +485,17 @@ export function App() {
     [leaderboard]
   )
 
-  const handleRematch = () => {
-    if (!battleResult) return
-    const challenger = battleResult.opponent.username
-    const opponent = battleResult.challenger.username
-    setChallengerInput(challenger)
-    setOpponentInput(opponent)
-    void startDuel(challenger, opponent)
+  const featuredHero = sortedDevelopers[0] ?? hero ?? FALLBACK_HERO
+
+  const openRealm = (subject: Hero, friend: Hero | null = null) => {
+    setRealmHero(subject)
+    setRealmFriend(friend)
+    setIsRealmOpen(true)
+  }
+
+  const closeRealm = () => {
+    setIsRealmOpen(false)
+    setRealmFriend(null)
   }
 
   const handleSummon = (raw: string) => {
@@ -556,13 +566,16 @@ export function App() {
   }, [fetchLeaderboard, unwrapHero])
 
   useEffect(() => {
-    if (vsRouteHandledRef.current) return
     const match = window.location.pathname.match(/^\/vs\/([^/]+)/)
-    if (match && match[1]) {
-      vsRouteHandledRef.current = true
-      void openVsChallenge(decodeURIComponent(match[1]))
-    }
-  }, [openVsChallenge])
+    if (!match?.[1]) return
+    const target = decodeURIComponent(match[1]).toLowerCase()
+    if (vsHero || vsLoadError) return
+    if (vsLoadInFlightRef.current === target) return
+    vsLoadInFlightRef.current = target
+    void openVsChallenge(target).finally(() => {
+      if (vsLoadInFlightRef.current === target) vsLoadInFlightRef.current = null
+    })
+  }, [openVsChallenge, vsHero, vsLoadError])
 
   useEffect(() => {
     setVsFriend(null)
@@ -632,14 +645,14 @@ export function App() {
   }, [])
 
   useEffect(() => {
-    const locked = storyOpen || battleStageOpen || vsHero !== null
+    const locked = storyOpen || isVsPageOpen || isRealmOpen
     if (!locked) return
     const previous = document.body.style.overflow
     document.body.style.overflow = 'hidden'
     return () => {
       document.body.style.overflow = previous
     }
-  }, [storyOpen, battleStageOpen, vsHero])
+  }, [storyOpen, isVsPageOpen, isRealmOpen])
 
   useEffect(
     () => () => {
@@ -650,9 +663,6 @@ export function App() {
   )
 
   const totalHeroes = leaderboard?.stats?.total_heroes ?? 0
-  const recentBattles = leaderboard?.recent_battles ?? []
-  const totalBattles = leaderboard?.stats?.total_battles ?? 0
-  const latestBattle = recentBattles[0]
 
   return (
     <div className="relative min-h-screen overflow-x-hidden text-[#fafafa]">
@@ -660,7 +670,7 @@ export function App() {
 
       {/* Floating header */}
       <header className="sticky top-3 z-40 px-3 sm:px-6">
-        <div className="mx-auto flex max-w-[1680px] items-center justify-between rounded-full border border-white/10 bg-[#0b0b0f]/80 px-3 py-2 backdrop-blur-xl sm:px-4">
+        <div className="mx-auto flex max-w-[1680px] items-center justify-between px-3 py-2 sm:px-4">
           <button
             type="button"
             onClick={handleLogoClick}
@@ -676,7 +686,7 @@ export function App() {
           <div className="flex items-center">
             <div className="flex items-center rounded-full border border-white/10 bg-white/[0.03] px-3 py-1.5">
               <span className="mr-2 h-1.5 w-1.5 animate-pulse rounded-full bg-emerald-400" />
-              <span className="font-mono text-[10px] font-bold uppercase text-white/70">
+              <span className="font-mono text-[10px] font-bold uppercase text-zinc-200">
                 {totalHeroes} Legends Forged
               </span>
             </div>
@@ -713,8 +723,9 @@ export function App() {
           </h1>
 
           <p className="mx-auto mt-6 max-w-2xl text-sm leading-relaxed text-white sm:text-base">
-            Type a GitHub username. We replay your 2026 as a story: commits,
-            streaks, stars, languages. Then you get a card to share.
+            Enter any GitHub handle to turn a year of commits, streaks, and
+            late-night pushes into an interactive 2026 story and collectible
+            card.
           </p>
 
           {/* Command bar */}
@@ -727,7 +738,7 @@ export function App() {
           >
             <div className="flex flex-col items-stretch rounded-[1.6rem] bg-black/25 p-1 sm:flex-row sm:items-center sm:rounded-full">
               <div className="flex flex-1 items-center px-3 py-2.5 sm:py-0">
-                <span className="mr-1 font-mono text-sm font-bold text-white/35">
+                <span className="mr-1 font-mono text-sm font-bold text-zinc-300">
                   @
                 </span>
                 <input
@@ -736,7 +747,7 @@ export function App() {
                   value={usernameInput}
                   onChange={(event) => setUsernameInput(event.target.value)}
                   placeholder="github-username"
-                  className="w-full min-w-0 bg-transparent font-mono text-sm text-white placeholder:text-white/30 focus:outline-none"
+                  className="w-full min-w-0 bg-transparent font-mono text-sm text-white placeholder:text-zinc-300 focus:outline-none"
                 />
               </div>
               <Magnetic className="mt-1 sm:mt-0 sm:ml-2">
@@ -756,11 +767,12 @@ export function App() {
             {JUDGE_PRESETS.map((preset) => (
               <div key={preset.handle} className="relative mr-2 mb-2">
                 {previewPreset === preset.handle && (
-                  <div className="pointer-events-none absolute -top-20 left-1/2 z-30 -translate-x-1/2 animate-scalePop">
-                    <HeroAvatarSvg
-                      hero={presetAvatar(preset)}
-                      variant="crest"
-                      className="w-16 drop-shadow-[0_8px_20px_rgba(204,255,51,0.35)]"
+                  <div className="pointer-events-none absolute -top-16 left-1/2 z-30 -translate-x-1/2 animate-scalePop">
+                    <img
+                      src={`https://github.com/${preset.handle}.png`}
+                      alt=""
+                      draggable={false}
+                      className="h-14 w-14 rounded-full border-2 border-[var(--accent)] object-cover shadow-[0_8px_20px_rgba(0,255,0,0.3)]"
                     />
                   </div>
                 )}
@@ -771,7 +783,7 @@ export function App() {
                   onFocus={() => setPreviewPreset(preset.handle)}
                   onBlur={() => setPreviewPreset(null)}
                   onClick={() => handleSummon(preset.handle)}
-                  className="rounded-full border border-white/10 bg-white/[0.03] px-4 py-2 font-mono text-[11px] font-bold text-white/70 transition-colors hover:border-[var(--accent)] hover:text-white"
+                  className="rounded-full border border-white/10 bg-white/[0.03] px-4 py-2 font-mono text-[11px] font-bold text-zinc-200 transition-colors hover:border-[var(--accent)] hover:text-white"
                 >
                   @{preset.handle}
                 </button>
@@ -837,119 +849,34 @@ export function App() {
                 The Gathering
               </div>
               <h2 className="mt-2 font-display text-3xl font-extrabold leading-none tracking-tight sm:text-5xl">
-                CHOOSE YOUR <span className="text-stroke">LEGEND.</span>
+                CHOOSE YOUR <span className="text-stroke">LEGEND</span>
               </h2>
-            </div>
-            <div className="mt-3 font-mono text-[10px] uppercase text-white/40 sm:mt-0">
-              Two paths • One arena
             </div>
           </div>
 
           <div className="grid grid-cols-1 lg:grid-cols-12">
-            {/* Arena duel launcher */}
+            {/* Quest realm preview */}
             <div className="mb-6 lg:col-span-5 lg:mb-0 lg:pr-4">
-              <div className="h-full rounded-3xl border border-white/10 bg-white/[0.03] p-6 backdrop-blur-md sm:p-8">
-                <div className="mb-5 flex flex-wrap items-center justify-between">
-                  <h3 className="flex items-center font-display text-xl font-extrabold sm:text-2xl">
-                    <Swords className="mr-2 h-5 w-5 text-[var(--accent)]" />
-                    ARENA DUEL
+              <div className="h-full rounded-3xl border border-white/10 bg-white/[0.03] p-4 backdrop-blur-md sm:p-5">
+                <div className="mb-3 flex flex-wrap items-center justify-between">
+                  <h3 className="flex items-center font-display text-lg font-extrabold sm:text-xl">
+                    <Sparkles className="mr-2 h-4 w-4 text-[#00FF00]" />
+                    2026 QUEST REALM
                   </h3>
-                  <span className="mt-2 rounded-full border border-white/10 bg-black/20 px-2.5 py-1 font-mono text-[8px] font-bold uppercase text-white/45 sm:mt-0">
-                    {totalBattles} Duels
+                  <span className="mt-1 rounded-full border border-white/10 bg-black/20 px-2.5 py-1 font-mono text-[8px] font-bold uppercase text-zinc-300 sm:mt-0">
+                    3D Constellation
                   </span>
                 </div>
-
-                <p className="mb-5 max-w-sm text-sm leading-relaxed text-white/45">
-                  Name two legends. The arena handles the rest.
-                </p>
-
-                <form
-                  onSubmit={(event) => {
-                    event.preventDefault()
-                    void startDuel(challengerInput, opponentInput)
-                  }}
+                <div className="h-[300px] w-full sm:h-[340px]">
+                  <QuestRealm3D hero={featuredHero} compact />
+                </div>
+                <button
+                  type="button"
+                  onClick={() => openRealm(featuredHero)}
+                  className="mt-4 inline-flex items-center rounded-full bg-[#00FF00] px-6 py-3 font-mono text-[10px] font-bold uppercase text-[#09090b] transition-transform hover:scale-[1.03]"
                 >
-                  <label className="mb-3 block">
-                    <span className="mb-1 block font-mono text-[9px] uppercase tracking-wider text-white/40">
-                      Challenger
-                    </span>
-                    <input
-                      type="text"
-                      value={challengerInput}
-                      onChange={(event) =>
-                        setChallengerInput(event.target.value)
-                      }
-                      placeholder="biilmann"
-                      className="w-full rounded-2xl border border-white/10 bg-black/30 px-3.5 py-2.5 font-mono text-xs text-white placeholder:text-white/25 focus:border-[var(--accent)] focus:outline-none"
-                    />
-                  </label>
-                  <label className="block">
-                    <span className="mb-1 block font-mono text-[9px] uppercase tracking-wider text-white/40">
-                      Opponent
-                    </span>
-                    <input
-                      type="text"
-                      value={opponentInput}
-                      onChange={(event) => setOpponentInput(event.target.value)}
-                      placeholder="wadewegner"
-                      className="w-full rounded-2xl border border-white/10 bg-black/30 px-3.5 py-2.5 font-mono text-xs text-white placeholder:text-white/25 focus:border-[var(--accent)] focus:outline-none"
-                    />
-                  </label>
-
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setChallengerInput('biilmann')
-                      setOpponentInput('wadewegner')
-                    }}
-                    className="mt-3 inline-flex font-mono text-[9px] font-bold uppercase text-white/40 underline decoration-dotted underline-offset-4 transition-colors hover:text-[var(--accent)]"
-                  >
-                    Load @biilmann vs @wadewegner
-                  </button>
-
-                  <div className="mt-5">
-                    <button
-                      type="submit"
-                      disabled={loadingBattle}
-                      className="inline-flex items-center px-8 py-3.5 rounded-full bg-[#00FF00] text-black font-bold uppercase tracking-wide transition-transform hover:scale-[1.02] disabled:opacity-50"
-                    >
-                      {loadingBattle ? (
-                        <>
-                          <RefreshCw className="mr-2 h-4 w-4 animate-spin" />
-                          Summoning…
-                        </>
-                      ) : (
-                        <>
-                          <Swords className="mr-2 h-4 w-4" />
-                          ENTER DUEL
-                        </>
-                      )}
-                    </button>
-                  </div>
-                </form>
-
-                {battleError && (
-                  <div className="mt-4 rounded-2xl border border-red-500/40 bg-red-950/40 p-3 font-mono text-xs font-bold text-red-300">
-                    {battleError}
-                  </div>
-                )}
-
-                {latestBattle && (
-                  <div className="mt-6 border-t border-white/10 pt-4">
-                    <div className="font-mono text-[8px] uppercase tracking-wider text-white/30">
-                      Latest duel
-                    </div>
-                    <div className="mt-1 truncate font-mono text-[10px] text-white/55">
-                      <strong className="text-white">
-                        @{latestBattle.winner}
-                      </strong>{' '}
-                      defeated @
-                      {latestBattle.winner === latestBattle.challenger
-                        ? latestBattle.opponent
-                        : latestBattle.challenger}
-                    </div>
-                  </div>
-                )}
+                  Explore 3D Realm
+                </button>
               </div>
             </div>
 
@@ -961,13 +888,13 @@ export function App() {
                     <Trophy className="mr-2 h-5 w-5 text-[var(--accent)]" />
                     2026 HALL OF FAME
                   </h3>
-                  <span className="mt-2 font-mono text-[9px] uppercase tracking-wider text-white/35 sm:mt-0">
+                  <span className="mt-2 font-mono text-[9px] uppercase tracking-wider text-zinc-300 sm:mt-0">
                     {totalHeroes} Legends
                   </span>
                 </div>
 
                 {sortedDevelopers.length === 0 ? (
-                  <div className="rounded-2xl border border-dashed border-white/15 p-6 text-center font-mono text-[10px] uppercase tracking-wider text-white/35">
+                  <div className="rounded-2xl border border-dashed border-white/15 p-6 text-center font-mono text-[10px] uppercase tracking-wider text-zinc-300">
                     No legends unwrapped yet. Claim the first seat.
                   </div>
                 ) : (
@@ -986,15 +913,15 @@ export function App() {
                           }
                         }}
                         className={`flex w-full cursor-pointer items-center justify-between px-3 py-3 text-left transition-colors hover:bg-white/[0.04] ${index < sortedDevelopers.length - 1
-                            ? 'border-b border-white/10'
-                            : ''
+                          ? 'border-b border-white/10'
+                          : ''
                           }`}
                       >
                         <div className="flex min-w-0 items-center">
                           <span
                             className={`mr-3 flex h-7 w-7 shrink-0 items-center justify-center rounded-full font-mono text-[10px] font-bold ${index < 3
-                                ? 'bg-[#00FF00] text-[#09090b]'
-                                : 'bg-white/10 text-white/50'
+                              ? 'bg-[#00FF00] text-[#09090b]'
+                              : 'bg-white/10 text-zinc-300'
                               }`}
                           >
                             #{index + 1}
@@ -1015,12 +942,17 @@ export function App() {
                                 rel="noopener noreferrer"
                                 onClick={(event) => event.stopPropagation()}
                                 aria-label={`Open @${dev.username} on GitHub`}
-                                className="ml-1.5 shrink-0 rounded-full px-1 text-white/35 transition-colors hover:text-[#00FF00]"
+                                className="ml-1.5 shrink-0 rounded-full px-1 text-zinc-300 transition-colors hover:text-[#00FF00]"
                               >
                                 ↗
                               </a>
+                              {dev.quest_accepted && (
+                                <span className="ml-1.5 shrink-0 rounded-full bg-[#00FF00] px-2 py-0.5 font-mono text-[8px] font-bold uppercase text-[#09090b]">
+                                  ON QUEST
+                                </span>
+                              )}
                             </div>
-                            <div className="mt-1 truncate font-mono text-[9px] uppercase text-white/40">
+                            <div className="mt-1 truncate font-mono text-[9px] uppercase text-zinc-300">
                               {dev.hero_class}
                             </div>
                           </div>
@@ -1029,7 +961,7 @@ export function App() {
                           <div className="font-mono text-[10px] font-bold text-[#00FF00]">
                             {dev.xp.toLocaleString()}
                           </div>
-                          <div className="font-mono text-[8px] uppercase text-white/30">
+                          <div className="font-mono text-[8px] uppercase text-zinc-300">
                             XP
                           </div>
                         </div>
@@ -1042,18 +974,10 @@ export function App() {
           </div>
         </section>
 
-        <footer className="mt-20">
-          <div className="flex flex-wrap items-center justify-between border-t border-white/10 py-4">
-            <span className="font-mono text-[9px] uppercase tracking-[0.25em] text-white/35">
-              © 2026 CommitQuest
-            </span>
-            <span className="font-mono text-[9px] uppercase tracking-[0.25em] text-white/35">
-              Built with Netlify
-            </span>
-          </div>
-          <div className="-mx-4 w-full overflow-hidden select-none sm:-mx-6 lg:-mx-10 2xl:-mx-16">
-            <div className="bg-gradient-to-r from-[#00FF00] via-[#66ff66] to-[#00cc44] bg-clip-text text-center font-display text-[clamp(2.8rem,12.8vw,13rem)] font-extrabold leading-[0.82] tracking-tight text-transparent">
-              CommitQuest
+        <footer className="mt-20 w-full">
+          <div className="flex w-full items-center justify-center overflow-hidden px-4 pb-10 pt-12 sm:px-8">
+            <div className="whitespace-nowrap bg-gradient-to-r from-[#00FF00] via-[#66ff77] to-[#00cc44] bg-clip-text text-center font-['Space_Grotesk'] text-[clamp(2.25rem,8.5vw,6.5rem)] font-bold leading-none tracking-tight text-transparent">
+              Commit Quest
             </div>
           </div>
         </footer>
@@ -1079,39 +1003,77 @@ export function App() {
         <StoryDeckModal
           hero={hero}
           onClose={() => setStoryOpen(false)}
+          onExploreRealm={() => {
+            setStoryOpen(false)
+            openRealm(hero)
+          }}
           onBattleHero={(username) => {
             setStoryOpen(false)
             setVsHero(hero)
+            setVsTarget(username)
+            setVsFriend(null)
+            setVsCompareError(null)
+            setIsVsPageOpen(true)
             window.history.replaceState(null, '', `/vs/${username}`)
           }}
         />
       )}
 
-      {vsHero && (
+      {isVsPageOpen && (
         <div className="fixed inset-0 z-40 overflow-y-auto bg-[#070709]">
-          <VsChallengeView
-            hero={vsHero}
-            loadingBattle={loadingBattle}
-            onCompare={(friend) => void handleCompareFriend(friend)}
-            onBackHome={() => {
-              setVsHero(null)
-              setVsFriend(null)
-              window.history.replaceState(null, '', '/')
-            }}
-            friend={vsFriend}
-            loadingFriend={loadingFriend}
-            compareError={vsCompareError}
-            onSettle={handleSettleDuel}
-          />
+          {vsHero ? (
+            <VsChallengeView
+              hero={vsHero}
+              onCompare={(friend) => void handleCompareFriend(friend)}
+              onBackHome={closeVsPage}
+              friend={vsFriend}
+              loadingFriend={loadingFriend}
+              compareError={vsCompareError}
+              onCompareIn3D={() => {
+                if (vsHero && vsFriend) openRealm(vsHero, vsFriend)
+              }}
+              onCompareAnother={() => {
+                setVsFriend(null)
+                setVsCompareError(null)
+              }}
+            />
+          ) : (
+            <div className="flex min-h-screen flex-col items-center justify-center px-6 text-center text-white">
+              {!vsLoadError && (
+                <div className="mb-5 h-12 w-12 animate-spin rounded-full border-2 border-white/15 border-t-[#00FF00]" />
+              )}
+              <div className="font-display text-2xl font-extrabold">
+                Summoning @{vsTarget || 'legend'}…
+              </div>
+              {vsLoadError && (
+                <>
+                  <div className="mt-3 font-mono text-[10px] uppercase tracking-wider text-red-300">
+                    {vsLoadError}
+                  </div>
+                  <button
+                    type="button"
+                    onClick={closeVsPage}
+                    className="mt-6 rounded-full border border-white/20 px-5 py-2.5 font-mono text-[10px] font-bold uppercase text-white hover:border-white"
+                  >
+                    ← Back
+                  </button>
+                </>
+              )}
+            </div>
+          )}
         </div>
       )}
 
-      {battleStageOpen && battleResult && (
-        <BattleStage
-          result={battleResult}
-          onExit={closeBattleStage}
-          onRematch={handleRematch}
-        />
+      {isRealmOpen && realmHero && (
+        <div className="fixed inset-0 z-50 bg-[#070709]">
+          <QuestRealm3D
+            hero={realmHero}
+            friendHero={realmFriend}
+            fullScreen
+            onClose={closeRealm}
+            onQuestAccepted={() => void fetchLeaderboard()}
+          />
+        </div>
       )}
     </div>
   )

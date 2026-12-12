@@ -43,6 +43,9 @@ export default async function handler(req: Request): Promise<Response> {
       ALTER TABLE developers ADD COLUMN IF NOT EXISTS quest_accepted BOOLEAN DEFAULT FALSE
     `
     await db.sql`
+      ALTER TABLE developers ADD COLUMN IF NOT EXISTS contribution_json TEXT
+    `
+    await db.sql`
       CREATE TABLE IF NOT EXISTS battles (
         id SERIAL PRIMARY KEY,
         challenger TEXT NOT NULL REFERENCES developers(username) ON DELETE CASCADE,
@@ -57,7 +60,7 @@ export default async function handler(req: Request): Promise<Response> {
       db.sql`
         SELECT username, avatar_url, name, hero_class, hero_title, level, xp,
                attack, defense, speed, top_language, commits_2026,
-               public_repos, followers,
+               public_repos, followers, contribution_json,
                COALESCE(quest_accepted, FALSE) AS quest_accepted
         FROM developers
         ORDER BY xp DESC
@@ -89,13 +92,22 @@ export default async function handler(req: Request): Promise<Response> {
     const enrichedDevelopers = (
       developers as Array<Record<string, unknown>>
     ).map((dev) => {
+      const { contribution_json, ...rest } = dev
       const extra = deriveHeroStats({
         username: String(dev.username ?? ''),
         commits2026: Number(dev.commits_2026) || 0,
         publicRepos: Number(dev.public_repos) || 0,
         followers: Number(dev.followers) || 0,
       })
-      return { ...dev, ...extra }
+      let contribution_weeks: unknown = undefined
+      if (typeof contribution_json === 'string' && contribution_json) {
+        try {
+          contribution_weeks = JSON.parse(contribution_json)
+        } catch {
+          contribution_weeks = undefined
+        }
+      }
+      return { ...rest, ...extra, contribution_weeks }
     })
 
     return Response.json({

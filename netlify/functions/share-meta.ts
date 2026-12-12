@@ -20,7 +20,6 @@ export default async function handler(req: Request): Promise<Response> {
   const canonical = 'https://commit-quest.netlify.app'
   const heroMatch = url.pathname.match(/^\/hero\/([^/]+)/)
   const vsMatch = url.pathname.match(/^\/vs\/([^/]+)/)
-  const battleMatch = url.pathname.match(/^\/battle\/([^/]+)\/([^/]+)/)
 
   let title = "CommitQuest '26 — 2026 Developer RPG & Unwrapped"
   let description =
@@ -51,12 +50,6 @@ export default async function handler(req: Request): Promise<Response> {
       title = `Can you beat @${username}? — CommitQuest 2026`
       description = `Compare your 2026 GitHub stats against @${username} and clash in the CommitQuest Arena.`
       ogImage = `${canonical}/api/og?user=${encodeURIComponent(username)}&v=3`
-    } else if (battleMatch && battleMatch[1] && battleMatch[2]) {
-      const c = decodeURIComponent(battleMatch[1]).toLowerCase()
-      const o = decodeURIComponent(battleMatch[2]).toLowerCase()
-      title = `@${c} vs @${o} — CommitQuest 2026 Arena`
-      description = `Head-to-head 2026 RPG duel between @${c} and @${o}.`
-      ogImage = `${canonical}/api/og?challenger=${encodeURIComponent(c)}&opponent=${encodeURIComponent(o)}&v=3`
     }
   } catch {
     // Fallback to default metadata

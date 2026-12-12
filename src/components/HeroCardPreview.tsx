@@ -56,7 +56,7 @@ function ProfileLink({
 function CardFooter({ dark = false }: { dark?: boolean }) {
   return (
     <div
-      className={`mt-3 flex items-center justify-between font-mono text-[7px] uppercase ${dark ? 'text-black/55' : 'text-zinc-500'
+      className={`mt-3 flex items-center justify-between font-mono text-[7px] uppercase ${dark ? 'text-black/55' : 'text-zinc-300'
         }`}
     >
       <span>commit-quest.netlify.app</span>
@@ -167,6 +167,7 @@ export function HeroCardPreview({
         <div className="mb-3 flex items-center">
           <ProfileLink username={hero.username} className="mr-2.5 block shrink-0">
             <img
+                  draggable={false}
               src={hero.avatar_url}
               alt={hero.username}
               className="h-10 w-10 rounded-2xl border border-zinc-700 object-cover"
@@ -180,7 +181,7 @@ export function HeroCardPreview({
               <ProfileLink
                 username={hero.username}
                 arrow
-                className="mr-2 inline truncate font-mono text-[9px] text-zinc-400 hover:text-zinc-200"
+                className="mr-2 inline truncate font-mono text-[9px] text-zinc-200 hover:text-zinc-200"
               >
                 @{hero.username}
               </ProfileLink>
@@ -223,7 +224,7 @@ export function HeroCardPreview({
         </div>
 
         <div className="mb-2 rounded-2xl border border-zinc-800 bg-black/25 p-2.5">
-          <div className="mb-1.5 flex items-center justify-between font-mono text-[7px] font-bold uppercase text-zinc-400">
+          <div className="mb-1.5 flex items-center justify-between font-mono text-[7px] font-bold uppercase text-zinc-200">
             <span>Languages</span>
             <span>{hero.top_language}</span>
           </div>
@@ -239,14 +240,14 @@ export function HeroCardPreview({
               />
             ))}
           </div>
-          <div className="mt-1 flex items-center justify-between font-mono text-[7px] uppercase text-zinc-500">
+          <div className="mt-1 flex items-center justify-between font-mono text-[7px] uppercase text-zinc-300">
             <span>{activeDays} active days</span>
             <span>{stars} stars</span>
           </div>
         </div>
 
         <div className="flex items-center justify-between rounded-full border border-zinc-700 bg-zinc-900 px-3 py-1.5 font-mono text-[8px]">
-          <span className="text-zinc-400">POWER LEVEL</span>
+          <span className="text-zinc-200">POWER LEVEL</span>
           <strong style={{ color: accent }}>{hero.hero_class}</strong>
         </div>
         <CardFooter />
@@ -261,6 +262,7 @@ export function HeroCardPreview({
           <div className="flex min-w-0 items-center">
             <ProfileLink username={hero.username} className="mr-2 block shrink-0">
               <img
+                  draggable={false}
                 src={hero.avatar_url}
                 alt={hero.username}
                 className="h-8 w-8 rounded-full border border-zinc-700 object-cover"
@@ -274,10 +276,10 @@ export function HeroCardPreview({
               @{hero.username}
             </ProfileLink>
           </div>
-          <span className="font-mono text-[9px] text-zinc-500">2026</span>
+          <span className="font-mono text-[9px] text-zinc-300">2026</span>
         </div>
 
-        <div className="font-mono text-[9px] font-bold uppercase text-zinc-400">
+        <div className="font-mono text-[9px] font-bold uppercase text-zinc-200">
           This year I shipped
         </div>
         <div
@@ -304,7 +306,7 @@ export function HeroCardPreview({
               className={`mb-1.5 rounded-xl border border-zinc-700 p-2 ${index % 2 === 0 ? 'mr-1' : 'ml-1'
                 }`}
             >
-              <div className="font-mono text-[7px] font-bold uppercase text-zinc-500">
+              <div className="font-mono text-[7px] font-bold uppercase text-zinc-300">
                 {item.label}
               </div>
               <div className="mt-0.5 truncate font-display text-[11px] font-bold leading-tight">
@@ -327,6 +329,7 @@ export function HeroCardPreview({
         <div className="mb-2 flex items-center">
           <ProfileLink username={hero.username} className="mr-2.5 block shrink-0">
             <img
+                  draggable={false}
               src={hero.avatar_url}
               alt={hero.username}
               className="h-9 w-9 rounded-xl border-2 border-[#09090b] object-cover"
@@ -392,9 +395,11 @@ export function HeroCardPreview({
   if (style === 'OG') {
     return (
       <div className={`rounded-3xl border border-zinc-800 bg-[#0f1117] p-3.5 text-white ${className}`}>
+        <div className="mb-2 h-1 w-full rounded-full" style={{ backgroundColor: accent }} />
         <div className="mb-2 flex items-center">
           <ProfileLink username={hero.username} className="mr-2.5 block shrink-0">
             <img
+                  draggable={false}
               src={hero.avatar_url}
               alt={hero.username}
               className="h-8 w-8 rounded-full border border-zinc-700 object-cover"
@@ -408,14 +413,14 @@ export function HeroCardPreview({
             >
               @{hero.username}
             </ProfileLink>
-            <div className="font-mono text-[8px] uppercase text-zinc-500">2026 Year in Code</div>
+            <div className="font-mono text-[8px] uppercase text-zinc-300">2026 Year in Code</div>
           </div>
         </div>
 
         <div className="mb-1.5 rounded-2xl border border-zinc-800 bg-black/30 p-2">
-          <ContributionGrid seed={seed} color="#00FF00" cols={26} rows={5} baseOpacity={0.08} />
+          <ContributionGrid seed={seed} color={accent} cols={26} rows={5} baseOpacity={0.08} />
         </div>
-        <div className="mb-2 font-mono text-[8px] text-zinc-400">
+        <div className="mb-2 font-mono text-[8px] text-zinc-200">
           {hero.commits_2026.toLocaleString()} contributions in 2026
         </div>
 
@@ -435,7 +440,7 @@ export function HeroCardPreview({
               className={`mb-1.5 rounded-xl border border-zinc-800 bg-black/25 p-2 ${index % 2 === 0 ? 'mr-1' : 'ml-1'
                 }`}
             >
-              <div className="font-mono text-[6px] font-bold uppercase text-zinc-500">
+              <div className="font-mono text-[6px] font-bold uppercase text-zinc-300">
                 {item.label}
               </div>
               <div className="mt-0.5 truncate font-display text-[10px] font-bold">
@@ -452,7 +457,7 @@ export function HeroCardPreview({
   // BANNER
   return (
     <div className={`overflow-hidden rounded-3xl border border-zinc-800 bg-[#09090b] p-3.5 text-white ${className}`}>
-      <div className="mb-1 flex items-center justify-between font-mono text-[8px] uppercase text-zinc-500">
+      <div className="mb-1 flex items-center justify-between font-mono text-[8px] uppercase text-zinc-300">
         <span>CommitQuest '26</span>
         <ProfileLink username={hero.username} className="hover:text-white">
           @{hero.username}

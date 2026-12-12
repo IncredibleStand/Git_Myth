@@ -12,7 +12,7 @@ export interface CardTheme {
 
 export const CARD_THEMES: CardTheme[] = [
   { id: 'lime', name: 'Acid Lime', accent: '#00FF00', accentText: '#09090b' },
-  { id: 'green', name: 'Electric Green', accent: '#38e54d', accentText: '#09090b' },
+  { id: 'cyan', name: 'Electric Cyan', accent: '#00E5FF', accentText: '#09090b' },
   { id: 'pink', name: 'Hot Pink', accent: '#ff3898', accentText: '#09090b' },
   { id: 'lavender', name: 'Soft Lavender', accent: '#cbb2fe', accentText: '#09090b' },
   { id: 'gold', name: 'Obsidian Gold', accent: '#facc15', accentText: '#09090b' },
@@ -29,6 +29,27 @@ function roundRect(
   ctx.beginPath()
   ctx.roundRect(x, y, w, h, r)
   ctx.closePath()
+}
+
+function loadAvatar(url: string): Promise<HTMLImageElement | null> {
+  return new Promise((resolve) => {
+    if (!url || typeof Image === 'undefined') {
+      resolve(null)
+      return
+    }
+    const image = new Image()
+    image.crossOrigin = 'anonymous'
+    const timer = window.setTimeout(() => resolve(null), 4000)
+    image.onload = () => {
+      window.clearTimeout(timer)
+      resolve(image)
+    }
+    image.onerror = () => {
+      window.clearTimeout(timer)
+      resolve(null)
+    }
+    image.src = url
+  })
 }
 
 function drawWrappedText(
@@ -124,7 +145,8 @@ function drawCardContent(
   x: number,
   y: number,
   w: number,
-  h: number
+  h: number,
+  avatar: HTMLImageElement | null
 ) {
   ctx.save()
   ctx.translate(x, y)
@@ -153,13 +175,33 @@ function drawCardContent(
   const muted = style === 'POSTER' ? 'rgba(9,9,11,0.72)' : '#a1a1aa'
   const rank = Math.max(1, Math.min(18, Math.round(16 - hero.level / 6)))
 
-  // Header
-  ctx.fillStyle = style === 'POSTER' ? '#09090b' : theme.accent
+  // Header avatar
+  ctx.save()
   roundRect(ctx, pad, pad, 76, 76, 20)
-  ctx.fill()
-  ctx.fillStyle = style === 'POSTER' ? '#ffffff' : theme.accentText
-  ctx.font = 'bold 28px monospace'
-  ctx.fillText(hero.username.slice(0, 2).toUpperCase(), pad + 18, pad + 48)
+  ctx.clip()
+  if (avatar) {
+    const scale = Math.max(76 / avatar.width, 76 / avatar.height)
+    const drawWidth = avatar.width * scale
+    const drawHeight = avatar.height * scale
+    ctx.drawImage(
+      avatar,
+      pad + (76 - drawWidth) / 2,
+      pad + (76 - drawHeight) / 2,
+      drawWidth,
+      drawHeight
+    )
+  } else {
+    ctx.fillStyle = style === 'POSTER' ? '#09090b' : theme.accent
+    ctx.fillRect(pad, pad, 76, 76)
+    ctx.fillStyle = style === 'POSTER' ? '#ffffff' : theme.accentText
+    ctx.font = 'bold 28px monospace'
+    ctx.textAlign = 'center'
+    ctx.textBaseline = 'middle'
+    ctx.fillText(hero.username.slice(0, 2).toUpperCase(), pad + 38, pad + 40)
+    ctx.textAlign = 'left'
+    ctx.textBaseline = 'alphabetic'
+  }
+  ctx.restore()
 
   ctx.fillStyle = fg
   ctx.font = 'bold 34px sans-serif'
@@ -455,7 +497,7 @@ function drawCardContent(
       w - pad * 2 - 36,
       26,
       5,
-      '#00FF00',
+      theme.accent,
       hero.commits_2026
     )
     ctx.fillStyle = '#a1a1aa'
@@ -559,10 +601,10 @@ function drawCardContent(
   ctx.restore()
 }
 
-export function renderHeroCardCanvas(
+export async function renderHeroCardCanvas(
   hero: Hero,
   options: { style: CardStyle; theme: CardTheme; aspect: CardAspect }
-): HTMLCanvasElement {
+): Promise<HTMLCanvasElement> {
   const canvas = document.createElement('canvas')
   const dims =
     options.aspect === 'story'
@@ -575,6 +617,8 @@ export function renderHeroCardCanvas(
   canvas.height = dims.h
   const ctx = canvas.getContext('2d')
   if (!ctx) return canvas
+
+  const avatar = await loadAvatar(hero.avatar_url)
 
   // Backdrop
   ctx.fillStyle = '#09090b'
@@ -589,7 +633,8 @@ export function renderHeroCardCanvas(
       90,
       260,
       900,
-      1400
+      1400,
+      avatar
     )
   } else {
     const cardW = 680
@@ -619,7 +664,8 @@ export function renderHeroCardCanvas(
       cardX,
       cardY,
       cardW,
-      cardH
+      cardH,
+      avatar
     )
   }
 

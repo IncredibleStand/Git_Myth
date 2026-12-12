@@ -18,18 +18,7 @@
   status = 200
 
 [[redirects]]
-  from = "/og/battle/:challenger/:opponent.png"
-  to = "/api/og?challenger=:challenger&opponent=:opponent&v=3"
-  status = 200
-
-[[redirects]]
   from = "/hero/*"
-  to = "/.netlify/functions/share-meta"
-  status = 200
-  force = true
-
-[[redirects]]
-  from = "/battle/*"
   to = "/.netlify/functions/share-meta"
   status = 200
   force = true

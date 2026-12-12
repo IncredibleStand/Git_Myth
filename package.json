@@ -14,10 +14,12 @@
     "@google/genai": "^3.9.0",
     "@netlify/database": "^2.0.4",
     "@resvg/resvg-js": "^2.6.2",
+    "@types/three": "^0.187.0",
     "drizzle-orm": "1.0.0-beta.22",
     "lucide-react": "^1.89.0",
     "react": "^19.3.1",
-    "react-dom": "^19.3.1"
+    "react-dom": "^19.3.1",
+    "three": "^0.187.0"
   },
   "devDependencies": {
     "@eslint/js": "^10.0.1",

@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from 'react'
+import { useCallback, useEffect, useState } from 'react'
 import type { ReactNode } from 'react'
 import {
   ChevronLeft,
@@ -23,6 +23,7 @@ interface StoryDeckModalProps {
   hero: Hero
   onClose: () => void
   onBattleHero: (username: string) => void
+  onExploreRealm: () => void
 }
 
 const SLIDE_COUNT = 8
@@ -65,20 +66,23 @@ export function StoryDeckModal({
   hero,
   onClose,
   onBattleHero,
+  onExploreRealm,
 }: StoryDeckModalProps) {
   const [slide, setSlide] = useState(0)
   const [slideElapsedMs, setSlideElapsedMs] = useState(0)
   const [paused, setPaused] = useState(false)
-  const [track, setTrack] = useState<TrackMode>('lofi')
+  const [track, setTrack] = useState<TrackMode>('techno')
   const [copied, setCopied] = useState(false)
   const [copiedReadme, setCopiedReadme] = useState(false)
   const [cardStyle, setCardStyle] = useState<CardStyle>('BENTO')
-  const [themeIndex, setThemeIndex] = useState(0)
+  const [cardTheme, setCardTheme] = useState(CARD_THEMES[0].id)
   const [drawer, setDrawer] = useState<'none' | 'save' | 'share' | 'year'>('none')
   const [aspect, setAspect] = useState<CardAspect>('story')
-  const [touchStartX, setTouchStartX] = useState<number | null>(null)
+  const [dragStartX, setDragStartX] = useState<number | null>(null)
+  const [dragOffsetX, setDragOffsetX] = useState(0)
 
-  const activeTheme = CARD_THEMES[themeIndex]
+  const activeTheme =
+    CARD_THEMES.find((theme) => theme.id === cardTheme) ?? CARD_THEMES[0]
   const STYLES: CardStyle[] = ['BENTO', 'HEADLINE', 'POSTER', 'OG', 'BANNER']
   const styleIndex = STYLES.indexOf(cardStyle)
   const cycleStyle = (direction: number) => {
@@ -142,17 +146,28 @@ export function StoryDeckModal({
     },
   ]
 
-  const previewDataUrl = useMemo(() => {
-    if (drawer !== 'save') return ''
-    return renderHeroCardCanvas(hero, {
+  const [previewDataUrl, setPreviewDataUrl] = useState('')
+
+  useEffect(() => {
+    let cancelled = false
+    if (drawer !== 'save') {
+      setPreviewDataUrl('')
+      return
+    }
+    void renderHeroCardCanvas(hero, {
       style: cardStyle,
       theme: activeTheme,
       aspect,
-    }).toDataURL('image/png')
+    }).then((canvas) => {
+      if (!cancelled) setPreviewDataUrl(canvas.toDataURL('image/png'))
+    })
+    return () => {
+      cancelled = true
+    }
   }, [drawer, hero, cardStyle, activeTheme, aspect])
 
   useEffect(() => {
-    soundtrack.start('lofi')
+    soundtrack.start('techno')
     return () => {
       soundtrack.stop()
     }
@@ -291,15 +306,17 @@ export function StoryDeckModal({
       )}
 
       {/* Left Arrow */}
-      <button
-        type="button"
-        onClick={prevSlide}
-        disabled={slide === 0}
-        aria-label="Previous Slide"
-        className="hidden sm:flex w-11 h-11 rounded-full bg-white/10 hover:bg-white/20 disabled:opacity-25 text-white items-center justify-center mr-5 cursor-pointer shrink-0"
-      >
-        <ChevronLeft className="w-6 h-6" />
-      </button>
+      {slide !== SLIDE_COUNT - 1 && (
+        <button
+          type="button"
+          onClick={prevSlide}
+          disabled={slide === 0}
+          aria-label="Previous Slide"
+          className="hidden sm:flex w-11 h-11 rounded-full bg-white/10 hover:bg-white/20 disabled:opacity-25 text-white items-center justify-center mr-5 cursor-pointer shrink-0"
+        >
+          <ChevronLeft className="w-6 h-6" />
+        </button>
+      )}
 
       {/* Mobile-Aspect Story Card */}
       <div className="max-w-[440px] w-full h-[min(88vh,860px)] rounded-[40px] overflow-hidden relative shadow-2xl select-none">
@@ -396,21 +413,21 @@ export function StoryDeckModal({
             key={`${hero.username}-0`}
             className="w-full h-full bg-[#00FF00] text-[#09090b] p-7 pt-20 flex flex-col justify-between relative"
           >
-            <div className="anim-stagger-1 font-mono text-xs font-bold uppercase tracking-widest">
+            <div className="jelly-drop font-mono text-xs font-bold uppercase tracking-widest">
               @{hero.username} • 2026 EDITION
             </div>
             <div>
-              <div className="anim-stagger-2 font-display text-[6.5rem] sm:text-[8rem] font-extrabold leading-[0.88] tracking-tighter -ml-1">
+              <div className="jelly-left jelly-delay-1 font-display text-[6.5rem] sm:text-[8rem] font-extrabold leading-[0.88] tracking-tighter -ml-1">
                 20
               </div>
-              <div className="anim-stagger-2 font-display text-[6.5rem] sm:text-[8rem] font-extrabold leading-[0.88] tracking-tighter text-right -mr-1 mb-6">
+              <div className="jelly-right jelly-delay-1 font-display text-[6.5rem] sm:text-[8rem] font-extrabold leading-[0.88] tracking-tighter text-right -mr-1 mb-6">
                 26
               </div>
-              <h2 className="anim-stagger-3 font-display text-2xl font-extrabold leading-tight">
+              <h2 className="jelly-br jelly-delay-2 font-display text-2xl font-extrabold leading-tight">
                 Ready to rewind your 2026?
               </h2>
             </div>
-            <div className="anim-stagger-4 inline-block self-start px-3.5 py-1.5 rounded-full bg-[#09090b] text-white font-mono text-[11px] font-bold uppercase">
+            <div className="jelly-rise jelly-delay-3 inline-block self-start px-3.5 py-1.5 rounded-full bg-[#09090b] text-white font-mono text-[11px] font-bold uppercase">
               Your Year in Code
             </div>
           </div>
@@ -420,10 +437,10 @@ export function StoryDeckModal({
         {slide === 1 && (
           <div
             key={`${hero.username}-1`}
-            className="w-full h-full bg-[#38e54d] text-[#09090b] p-7 pt-20 flex flex-col justify-between relative overflow-hidden"
+            className="w-full h-full bg-[#00E5FF] text-black p-7 pt-20 flex flex-col justify-between relative overflow-hidden"
           >
             <div className="mt-4">
-              <div className="anim-stagger-1 relative z-30 inline-block p-1.5 bg-white rounded-3xl shadow-lg -rotate-3 mb-6">
+              <div className="jelly-tl relative z-30 inline-block p-1.5 bg-white rounded-3xl shadow-lg -rotate-3 mb-6">
                 <GhLink username={hero.username} className="relative z-30 block">
                   <img
                     src={hero.avatar_url}
@@ -432,7 +449,7 @@ export function StoryDeckModal({
                   />
                 </GhLink>
               </div>
-              <h2 className="anim-stagger-2 relative z-30 font-display text-[clamp(1.2rem,5.4vw,1.95rem)] font-extrabold tracking-tight leading-tight mb-3 break-words max-w-full">
+              <h2 className="jelly-right jelly-delay-1 relative z-30 font-display text-[clamp(1.2rem,5.4vw,1.95rem)] font-extrabold tracking-tight leading-tight mb-3 break-words max-w-full">
                 Hey,{' '}
                 <GhLink
                   username={hero.username}
@@ -442,12 +459,12 @@ export function StoryDeckModal({
                   @{hero.username}
                 </GhLink>
               </h2>
-              <p className="anim-stagger-3 text-lg font-bold leading-snug">
+              <p className="jelly-rise jelly-delay-2 text-lg font-bold leading-snug">
                 You shipped {hero.commits_2026} commits across {hero.public_repos}{' '}
                 repos in 2026.
               </p>
             </div>
-            <div className="anim-stagger-4 self-end px-4 py-2.5 rounded-2xl bg-[#2b35ff] text-white font-mono text-xs font-bold uppercase">
+            <div className="jelly-br jelly-delay-3 self-end px-4 py-2.5 rounded-2xl bg-[#09090b] text-white font-mono text-xs font-bold uppercase">
               {hero.followers} Followers • {hero.top_language}
             </div>
           </div>
@@ -459,21 +476,21 @@ export function StoryDeckModal({
             key={`${hero.username}-2`}
             className="w-full h-full bg-[#2b35ff] text-white p-7 pt-20 flex flex-col justify-between"
           >
-            <div className="anim-stagger-1 font-mono text-xs font-bold uppercase tracking-widest text-[#00FF00]">
+            <div className="jelly-drop font-mono text-xs font-bold uppercase tracking-widest text-[#00FF00]">
               2026 SHIPPING OUTPUT
             </div>
             <div>
-              <div className="anim-stagger-2 font-display text-[6.5rem] sm:text-[8rem] font-extrabold text-[#00FF00] tracking-tighter leading-[0.88] mb-3">
+              <div className="jelly-snap jelly-delay-1 font-display text-[6.5rem] sm:text-[8rem] font-extrabold text-[#00FF00] tracking-tighter leading-[0.88] mb-3">
                 {hero.commits_2026}
               </div>
-              <div className="anim-stagger-3 font-display text-2xl font-extrabold mb-6">
+              <div className="jelly-right jelly-delay-2 font-display text-2xl font-extrabold mb-6">
                 commits shipped.
               </div>
-              <div className="anim-stagger-4 inline-block px-3.5 py-1.5 rounded-full bg-[#09090b] text-[#00FF00] font-mono text-xs font-bold uppercase">
+              <div className="jelly-left jelly-delay-2 inline-block px-3.5 py-1.5 rounded-full bg-[#09090b] text-[#00FF00] font-mono text-xs font-bold uppercase">
                 TOP WEAPON: {hero.top_language}
               </div>
             </div>
-            <div className="anim-stagger-4 flex items-center">
+            <div className="jelly-rise jelly-delay-3 flex items-center">
               {Array.from({ length: 10 }).map((_, i) => (
                 <div
                   key={i}
@@ -494,18 +511,18 @@ export function StoryDeckModal({
             <div className="pointer-events-none absolute -right-10 top-24 -rotate-12 text-5xl font-black uppercase opacity-10 whitespace-nowrap">
               commit git commit
             </div>
-            <div className="anim-stagger-1 font-mono text-xs font-bold uppercase tracking-widest">
+            <div className="jelly-right font-mono text-xs font-bold uppercase tracking-widest">
               YOUR 2026 RPG CLASS
             </div>
             <div>
-              <h2 className="anim-stagger-2 font-display text-[clamp(1.5rem,6.4vw,2.5rem)] font-extrabold uppercase leading-[1.08] mb-3 break-normal">
+              <h2 className="jelly-swirl jelly-delay-1 font-display text-[clamp(1.5rem,6.4vw,2.5rem)] font-extrabold uppercase leading-[1.08] mb-3 break-normal">
                 {hero.hero_class}
               </h2>
-              <p className="anim-stagger-3 text-lg font-bold italic">
+              <p className="jelly-br jelly-delay-2 text-lg font-bold italic">
                 &ldquo;{hero.hero_title}&rdquo;
               </p>
             </div>
-            <div className="anim-stagger-4 self-start px-3.5 py-1.5 rounded-full bg-[#ff6319] text-[#09090b] font-mono text-xs font-bold uppercase">
+            <div className="jelly-rise jelly-delay-3 self-start px-3.5 py-1.5 rounded-full bg-[#ff6319] text-[#09090b] font-mono text-xs font-bold uppercase">
               Guild Rank: Level {hero.level}
             </div>
           </div>
@@ -518,18 +535,18 @@ export function StoryDeckModal({
             className="w-full h-full bg-[#ff6319] text-[#09090b] p-7 pt-20 flex flex-col justify-between"
           >
             <div>
-              <div className="anim-stagger-1 font-mono text-xs font-bold uppercase tracking-widest mb-2">
+              <div className="jelly-tl font-mono text-xs font-bold uppercase tracking-widest mb-2">
                 COMBAT ATTRIBUTES
               </div>
-              <div className="anim-stagger-2 font-display text-[5.5rem] sm:text-[7rem] font-extrabold leading-[0.88] tracking-tighter">
+              <div className="jelly-snap jelly-delay-1 font-display text-[5.5rem] sm:text-[7rem] font-extrabold leading-[0.88] tracking-tighter">
                 LVL {hero.level}
               </div>
-              <div className="anim-stagger-3 font-mono text-xs font-bold mt-2">
+              <div className="jelly-right jelly-delay-2 font-mono text-xs font-bold mt-2">
                 {hero.xp.toLocaleString()} XP
               </div>
             </div>
 
-            <div className="anim-stagger-3 space-y-3">
+            <div className="jelly-left jelly-delay-2 space-y-3">
               {[
                 { label: 'ATTACK', val: hero.attack },
                 { label: 'DEFENSE', val: hero.defense },
@@ -550,7 +567,7 @@ export function StoryDeckModal({
               ))}
             </div>
 
-            <div className="anim-stagger-4 p-3.5 rounded-2xl bg-white font-mono text-xs font-bold">
+            <div className="jelly-rise jelly-delay-3 p-3.5 rounded-2xl bg-white font-mono text-xs font-bold">
               SIGNATURE WEAPON: {hero.signature_weapon}
             </div>
           </div>
@@ -562,11 +579,11 @@ export function StoryDeckModal({
             key={`${hero.username}-5`}
             className="w-full h-full bg-[#cbb2fe] text-[#09090b] p-7 pt-20 flex flex-col justify-between relative overflow-hidden"
           >
-            <div className="anim-stagger-1 font-mono text-xs font-bold uppercase tracking-widest">
+            <div className="jelly-tl font-mono text-xs font-bold uppercase tracking-widest">
               2026 HERO&apos;S SAGA
             </div>
             <div
-              className="anim-stagger-2 font-display text-4xl font-extrabold uppercase leading-[0.95] select-none"
+              className="jelly-swirl jelly-delay-1 font-display text-4xl font-extrabold uppercase leading-[0.95] select-none"
               style={{
                 WebkitTextStroke: '1.5px #09090b',
                 color: 'transparent',
@@ -577,12 +594,12 @@ export function StoryDeckModal({
               <div>Merge</div>
               <div>Deploy</div>
             </div>
-            <div className="anim-stagger-3 p-4 rounded-2xl bg-white shadow-md">
+            <div className="jelly-rise jelly-delay-2 p-4 rounded-2xl bg-white shadow-md">
               <p className="text-sm font-semibold leading-relaxed">
                 {hero.saga}
               </p>
             </div>
-            <div className="anim-stagger-4 font-mono text-[11px] font-bold uppercase">
+            <div className="jelly-drop jelly-delay-3 font-mono text-[11px] font-bold uppercase">
               Chapter 2026 Complete
             </div>
           </div>
@@ -594,16 +611,23 @@ export function StoryDeckModal({
             key={`${hero.username}-6`}
             className="w-full h-full bg-[#ff4d4d] text-white p-7 pt-20 flex flex-col justify-between"
           >
-            <div className="anim-stagger-1 font-mono text-xs font-bold uppercase tracking-widest text-[#09090b]">
+            <div className="jelly-drop font-mono text-xs font-bold uppercase tracking-widest text-[#09090b]">
               THE DUNGEON MASTER&apos;S ROAST
             </div>
-            <div className="anim-stagger-2 p-5 rounded-2xl bg-[#09090b] text-white">
+            <div className="jelly-swirl jelly-delay-1 p-5 rounded-2xl bg-[#09090b] text-white">
               <p className="text-base font-bold leading-relaxed">{hero.roast}</p>
             </div>
-            <div className="anim-stagger-3 relative z-30 space-y-2.5">
-              <div className="p-4 rounded-2xl bg-white text-[#09090b] font-mono text-xs font-bold">
+            <div className="relative z-30 space-y-2.5">
+              <div className="jelly-swirl jelly-delay-1 p-4 rounded-2xl bg-white text-[#09090b] font-mono text-xs font-bold">
                 2027 QUEST PROPHECY: {hero.quest_2027}
               </div>
+              <button
+                type="button"
+                onClick={onExploreRealm}
+                className="jelly-br jelly-delay-2 w-full rounded-full bg-[#09090b] px-4 py-2.5 font-mono text-[10px] font-bold uppercase text-[#00E5FF] hover:bg-zinc-900"
+              >
+                3D Quest Realm
+              </button>
             </div>
           </div>
         )}
@@ -614,33 +638,64 @@ export function StoryDeckModal({
             key={`${hero.username}-7`}
             className="w-full h-full bg-[#09090b] text-white p-5 pt-16 flex flex-col justify-between overflow-y-auto relative z-30"
           >
-            <div className="flex items-center justify-between mb-2">
+            <div className="jelly-drop flex items-center justify-between mb-2">
               <button
                 type="button"
                 onClick={prevSlide}
-                className="font-mono text-[10px] font-bold uppercase text-zinc-400 hover:text-white cursor-pointer"
+                className="font-mono text-[10px] font-bold uppercase text-zinc-200 hover:text-white cursor-pointer"
               >
                 ← BACK
               </button>
-              <span className="font-mono text-[10px] text-zinc-500">
-                SWIPE FOR STYLES
+              <span className="font-mono text-[10px] text-zinc-300">
+                SWIPE FOR STYLES ↔
               </span>
             </div>
 
             {/* Card Style Carousel */}
             <div
-              className="anim-stagger-1"
-              onTouchStart={(e) => setTouchStartX(e.touches[0].clientX)}
-              onTouchEnd={(e) => {
-                if (touchStartX === null) return
-                const dx = e.changedTouches[0].clientX - touchStartX
-                if (Math.abs(dx) > 40) {
-                  cycleStyle(dx < 0 ? 1 : -1)
+              className="jelly-zoomSnap jelly-delay-1 cursor-grab touch-pan-y select-none active:cursor-grabbing"
+              onPointerDown={(event) => {
+                try {
+                  event.currentTarget.setPointerCapture(event.pointerId)
+                } catch {
+                  // Synthetic pointers may not support capture.
                 }
-                setTouchStartX(null)
+                setDragStartX(event.clientX)
+                setDragOffsetX(0)
+              }}
+              onPointerMove={(event) => {
+                if (dragStartX === null) return
+                setDragOffsetX(event.clientX - dragStartX)
+              }}
+              onPointerUp={(event) => {
+                if (dragStartX === null) return
+                try {
+                  event.currentTarget.releasePointerCapture(event.pointerId)
+                } catch {
+                  // Synthetic pointers may not support capture.
+                }
+                const delta = event.clientX - dragStartX
+                if (Math.abs(delta) > 35) {
+                  cycleStyle(delta < 0 ? 1 : -1)
+                }
+                setDragStartX(null)
+                setDragOffsetX(0)
+              }}
+              onPointerCancel={() => {
+                setDragStartX(null)
+                setDragOffsetX(0)
               }}
             >
-              <div className="relative overflow-hidden">
+              <div
+                className="relative overflow-hidden"
+                style={{
+                  transform: `translateX(${dragOffsetX * 0.22}px)`,
+                  transition:
+                    dragStartX === null
+                      ? 'transform 260ms cubic-bezier(0.16, 1, 0.3, 1)'
+                      : 'none',
+                }}
+              >
                 <div className="relative z-10 mx-auto w-[82%]">
                   <HeroCardPreview
                     hero={hero}
@@ -664,22 +719,6 @@ export function StoryDeckModal({
                     theme={activeTheme}
                   />
                 </div>
-                <button
-                  type="button"
-                  onClick={() => cycleStyle(-1)}
-                  aria-label="Previous card style"
-                  className="absolute left-0 top-1/2 z-20 flex h-8 w-8 -translate-y-1/2 items-center justify-center rounded-full border border-white/15 bg-black/60 text-white backdrop-blur transition-colors hover:border-[#00FF00]"
-                >
-                  <ChevronLeft className="h-4 w-4" />
-                </button>
-                <button
-                  type="button"
-                  onClick={() => cycleStyle(1)}
-                  aria-label="Next card style"
-                  className="absolute right-0 top-1/2 z-20 flex h-8 w-8 -translate-y-1/2 items-center justify-center rounded-full border border-white/15 bg-black/60 text-white backdrop-blur transition-colors hover:border-[#00FF00]"
-                >
-                  <ChevronRight className="h-4 w-4" />
-                </button>
               </div>
 
               <div className="mt-2.5 flex items-center justify-center">
@@ -696,21 +735,26 @@ export function StoryDeckModal({
                   />
                 ))}
               </div>
-              <div className="mt-1 text-center font-mono text-[10px] text-zinc-400">
+              <div className="mt-1 text-center font-mono text-[10px] text-zinc-200">
                 {cardStyle}
               </div>
 
               <div className="mt-2 flex items-center justify-center">
-                {CARD_THEMES.map((theme, index) => (
+                {CARD_THEMES.map((theme) => (
                   <button
                     key={theme.id}
                     type="button"
-                    onClick={() => setThemeIndex(index)}
+                    onClick={(event) => {
+                      event.stopPropagation()
+                      setCardTheme(theme.id)
+                    }}
+                    onPointerDown={(event) => event.stopPropagation()}
                     aria-label={theme.name}
-                    className={`mr-2 h-6 w-6 rounded-full last:mr-0 cursor-pointer transition-transform ${themeIndex === index
+                    className={`relative z-20 mr-2 h-6 w-6 rounded-full last:mr-0 cursor-pointer transition-transform ${
+                      cardTheme === theme.id
                         ? 'scale-110 ring-2 ring-white ring-offset-2 ring-offset-[#09090b]'
                         : ''
-                      }`}
+                    }`}
                     style={{ backgroundColor: theme.accent }}
                   />
                 ))}
@@ -718,7 +762,7 @@ export function StoryDeckModal({
             </div>
 
             {/* Bottom Actions */}
-            <div className="anim-stagger-2 mt-2">
+            <div className="jelly-rise jelly-delay-2 mt-2">
               <div className="grid grid-cols-2 mb-2">
                 <button
                   type="button"
@@ -740,7 +784,7 @@ export function StoryDeckModal({
                 </button>
               </div>
 
-              <div className="flex flex-wrap items-center justify-between font-mono text-[10px] text-zinc-400">
+              <div className="flex flex-wrap items-center justify-between font-mono text-[10px] text-zinc-200">
                 <button
                   type="button"
                   onClick={() => {
@@ -758,13 +802,6 @@ export function StoryDeckModal({
                 >
                   YOU VS 2025 ↑
                 </button>
-                <GhLink
-                  username={hero.username}
-                  arrow
-                  className="mb-1 mr-2 rounded-full border border-white/15 px-3 py-1.5 hover:border-white hover:text-white"
-                >
-                  GITHUB
-                </GhLink>
                 <button
                   type="button"
                   onClick={() => onBattleHero(hero.username)}
@@ -836,8 +873,8 @@ export function StoryDeckModal({
 
                 <button
                   type="button"
-                  onClick={() => {
-                    const canvas = renderHeroCardCanvas(hero, {
+                  onClick={async () => {
+                    const canvas = await renderHeroCardCanvas(hero, {
                       style: cardStyle,
                       theme: activeTheme,
                       aspect,
@@ -854,8 +891,8 @@ export function StoryDeckModal({
 
                 <button
                   type="button"
-                  onClick={() => {
-                    const canvas = renderHeroCardCanvas(hero, {
+                  onClick={async () => {
+                    const canvas = await renderHeroCardCanvas(hero, {
                       style: cardStyle,
                       theme: activeTheme,
                       aspect,
@@ -966,7 +1003,11 @@ export function StoryDeckModal({
                 <button
                   type="button"
                   onClick={() => void copyShareLink()}
-                  className="w-full py-2.5 rounded-full bg-[#09090b] text-[#00FF00] font-mono text-xs font-bold uppercase mb-3 cursor-pointer"
+                  className="w-full py-2.5 rounded-full font-mono text-xs font-bold uppercase mb-3 cursor-pointer"
+                  style={{
+                    backgroundColor: activeTheme.accent,
+                    color: activeTheme.accentText,
+                  }}
                 >
                   {copied ? 'Copied!' : 'Copy link'}
                 </button>
@@ -999,15 +1040,17 @@ export function StoryDeckModal({
       </div>
 
       {/* Right Arrow */}
-      <button
-        type="button"
-        onClick={nextSlide}
-        disabled={slide === SLIDE_COUNT - 1}
-        aria-label="Next Slide"
-        className="hidden sm:flex w-11 h-11 rounded-full bg-white/10 hover:bg-white/20 disabled:opacity-25 text-white items-center justify-center ml-5 cursor-pointer shrink-0"
-      >
-        <ChevronRight className="w-6 h-6" />
-      </button>
+      {slide !== SLIDE_COUNT - 1 && (
+        <button
+          type="button"
+          onClick={nextSlide}
+          disabled={slide === SLIDE_COUNT - 1}
+          aria-label="Next Slide"
+          className="hidden sm:flex w-11 h-11 rounded-full bg-white/10 hover:bg-white/20 disabled:opacity-25 text-white items-center justify-center ml-5 cursor-pointer shrink-0"
+        >
+          <ChevronRight className="w-6 h-6" />
+        </button>
+      )}
     </div>
   )
 }

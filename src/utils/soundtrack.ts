@@ -14,6 +14,11 @@ class SoundtrackEngine {
   private step = 0
   private mode: TrackMode = 'muted'
   private muted = false
+  private technoBus: {
+    input: BiquadFilterNode
+    compressor: DynamicsCompressorNode
+    master: GainNode
+  } | null = null
 
   private ensureContext(): AudioContext | null {
     if (typeof window === 'undefined') return null
@@ -29,6 +34,31 @@ class SoundtrackEngine {
       void this.ctx.resume()
     }
     return this.ctx
+  }
+
+  private getTechnoBus(ctx: AudioContext) {
+    if (!this.technoBus) {
+      const shelf = ctx.createBiquadFilter()
+      shelf.type = 'lowshelf'
+      shelf.frequency.value = 120
+      shelf.gain.value = 8
+
+      const compressor = ctx.createDynamicsCompressor()
+      compressor.threshold.value = -14
+      compressor.knee.value = 12
+      compressor.ratio.value = 4
+      compressor.attack.value = 0.005
+      compressor.release.value = 0.15
+
+      const master = ctx.createGain()
+      master.gain.value = 0.9
+
+      shelf.connect(compressor)
+      compressor.connect(master)
+      master.connect(ctx.destination)
+      this.technoBus = { input: shelf, compressor, master }
+    }
+    return this.technoBus
   }
 
   public getMode(): TrackMode {
@@ -64,8 +94,8 @@ class SoundtrackEngine {
       this.playLofiStep(ctx)
       this.timer = window.setInterval(() => this.playLofiStep(ctx), intervalMs)
     } else if (mode === 'techno') {
-      // 122 BPM -> 8th note pulse (~245ms)
-      const intervalMs = Math.round((60 / 122 / 2) * 1000)
+      // 130 BPM -> 16th note pulse (~115ms)
+      const intervalMs = Math.round((60 / 130 / 4) * 1000)
       this.playTechnoStep(ctx)
       this.timer = window.setInterval(() => this.playTechnoStep(ctx), intervalMs)
     } else {
@@ -371,48 +401,116 @@ class SoundtrackEngine {
     })
   }
 
-  private playTechnoStep(ctx: AudioContext) {
-    const now = ctx.currentTime
-    const s = this.step++ % 16
+  private playTechnoKick(
+    ctx: AudioContext,
+    at: number,
+    bus: BiquadFilterNode
+  ) {
+    const sub = ctx.createOscillator()
+    const subGain = ctx.createGain()
+    sub.type = 'sine'
+    sub.frequency.setValueAtTime(145, at)
+    sub.frequency.exponentialRampToValueAtTime(42, at + 0.18)
+    subGain.gain.setValueAtTime(0.65, at)
+    subGain.gain.exponentialRampToValueAtTime(0.001, at + 0.36)
+    sub.connect(subGain)
+    subGain.connect(bus)
+    sub.start(at)
+    sub.stop(at + 0.38)
 
-    if (s % 2 === 0) {
-      const osc = ctx.createOscillator()
-      const gain = ctx.createGain()
-      osc.type = 'sine'
-      osc.frequency.setValueAtTime(110, now)
-      osc.frequency.exponentialRampToValueAtTime(42, now + 0.14)
+    const punch = ctx.createOscillator()
+    const punchGain = ctx.createGain()
+    punch.type = 'triangle'
+    punch.frequency.setValueAtTime(180, at)
+    punch.frequency.exponentialRampToValueAtTime(55, at + 0.045)
+    punchGain.gain.setValueAtTime(0.32, at)
+    punchGain.gain.exponentialRampToValueAtTime(0.001, at + 0.06)
+    punch.connect(punchGain)
+    punchGain.connect(bus)
+    punch.start(at)
+    punch.stop(at + 0.07)
+  }
 
-      gain.gain.setValueAtTime(0.22, now)
-      gain.gain.exponentialRampToValueAtTime(0.001, now + 0.18)
+  private playTechnoBass(
+    ctx: AudioContext,
+    at: number,
+    step: number,
+    bus: BiquadFilterNode
+  ) {
+    const notes = [55, 65.4, 73.4, 82.4]
+    const note = notes[step % notes.length]
 
-      osc.connect(gain)
-      gain.connect(ctx.destination)
-      osc.start(now)
-      osc.stop(now + 0.19)
-    }
+    const sub = ctx.createOscillator()
+    const subGain = ctx.createGain()
+    sub.type = 'sine'
+    sub.frequency.setValueAtTime(note, at)
+    subGain.gain.setValueAtTime(0.001, at)
+    subGain.gain.linearRampToValueAtTime(0.22, at + 0.012)
+    subGain.gain.exponentialRampToValueAtTime(0.001, at + 0.17)
+    sub.connect(subGain)
+    subGain.connect(bus)
+    sub.start(at)
+    sub.stop(at + 0.19)
 
-    const arpNotes = [130.81, 155.56, 196.0, 233.08, 261.63, 196.0, 155.56, 174.61]
-    const freq = arpNotes[s % arpNotes.length]
+    const saw = ctx.createOscillator()
+    const filter = ctx.createBiquadFilter()
+    const gain = ctx.createGain()
+    saw.type = 'sawtooth'
+    saw.frequency.setValueAtTime(note * 2, at)
+    saw.detune.setValueAtTime(step % 2 === 0 ? -7 : 7, at)
+    filter.type = 'lowpass'
+    filter.Q.setValueAtTime(6.5, at)
+    filter.frequency.setValueAtTime(520, at)
+    filter.frequency.exponentialRampToValueAtTime(140, at + 0.16)
+    gain.gain.setValueAtTime(0.14, at)
+    gain.gain.exponentialRampToValueAtTime(0.001, at + 0.18)
+    saw.connect(filter)
+    filter.connect(gain)
+    gain.connect(bus)
+    saw.start(at)
+    saw.stop(at + 0.2)
+  }
+
+  private playTechnoArp(
+    ctx: AudioContext,
+    at: number,
+    step: number,
+    bus: BiquadFilterNode
+  ) {
+    const arpNotes = [
+      130.81, 155.56, 196.0, 233.08, 261.63, 196.0, 155.56, 174.61,
+    ]
+    const freq = arpNotes[step % arpNotes.length]
     const osc = ctx.createOscillator()
     const filter = ctx.createBiquadFilter()
     const gain = ctx.createGain()
 
     osc.type = 'sawtooth'
-    osc.frequency.setValueAtTime(freq, now)
+    osc.frequency.setValueAtTime(freq, at)
 
     filter.type = 'lowpass'
-    filter.frequency.setValueAtTime(s % 2 === 1 ? 1400 : 750, now)
+    filter.frequency.setValueAtTime(step % 2 === 1 ? 1400 : 750, at)
 
-    const peak = s % 2 === 1 ? 0.08 : 0.035
-    gain.gain.setValueAtTime(0.001, now)
-    gain.gain.linearRampToValueAtTime(peak, now + 0.04)
-    gain.gain.exponentialRampToValueAtTime(0.001, now + 0.21)
+    const peak = step % 2 === 1 ? 0.06 : 0.03
+    gain.gain.setValueAtTime(0.001, at)
+    gain.gain.linearRampToValueAtTime(peak, at + 0.03)
+    gain.gain.exponentialRampToValueAtTime(0.001, at + 0.18)
 
     osc.connect(filter)
     filter.connect(gain)
-    gain.connect(ctx.destination)
-    osc.start(now)
-    osc.stop(now + 0.22)
+    gain.connect(bus)
+    osc.start(at)
+    osc.stop(at + 0.19)
+  }
+
+  private playTechnoStep(ctx: AudioContext) {
+    const now = ctx.currentTime
+    const bus = this.getTechnoBus(ctx).input
+    const s = this.step++ % 16
+
+    if (s % 4 === 0) this.playTechnoKick(ctx, now, bus)
+    if (s % 2 === 0) this.playTechnoArp(ctx, now, s, bus)
+    if (s % 4 !== 0) this.playTechnoBass(ctx, now, s, bus)
   }
 
   private playAcousticStep(ctx: AudioContext) {

@@ -7,6 +7,14 @@ export interface YearStats {
   stars: number
 }
 
+export interface ContributionDay {
+  date: string
+  count: number
+  level: number
+}
+
+export type ContributionWeek = ContributionDay[]
+
 export interface Hero {
   username: string
   avatar_url: string
@@ -34,6 +42,7 @@ export interface Hero {
   best_day?: string
   stars?: number
   stats_2025?: YearStats
+  contribution_weeks?: ContributionWeek[]
   updated_at?: string
 }
 

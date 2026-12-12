@@ -71,7 +71,8 @@
   }
 
   .font-display {
-    font-family: "Syne", "Space Grotesk", sans-serif;
+    font-family: "Space Grotesk", "Syne", sans-serif;
+    letter-spacing: -0.02em;
   }
 }
 
@@ -134,6 +135,40 @@
   transform: rotate(18deg);
   animation: slashAccent 2.6s ease-in-out infinite;
   vertical-align: baseline;
+}
+
+/* ---------------------------------------------------------------- */
+/* Tactile interaction                                               */
+/* ---------------------------------------------------------------- */
+
+button,
+a,
+[role="button"],
+input[type="submit"] {
+  cursor: pointer;
+}
+
+button:not(:disabled),
+a,
+[role="button"] {
+  transition:
+    transform 200ms ease,
+    background-color 200ms ease,
+    border-color 200ms ease,
+    color 200ms ease,
+    opacity 200ms ease;
+}
+
+button:not(:disabled):hover,
+a:hover,
+[role="button"]:hover {
+  transform: scale(1.03);
+}
+
+button:not(:disabled):active,
+a:active,
+[role="button"]:active {
+  transform: scale(0.97);
 }
 
 /* ---------------------------------------------------------------- */
@@ -229,6 +264,59 @@
 
 .animate-morphIn {
   animation: morphIn 0.5s cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+
+/* ---------------------------------------------------------------- */
+/* Jelly convergence                                                 */
+/* ---------------------------------------------------------------- */
+
+.jelly-tl {
+  animation: jellyFromTopLeft 0.7s cubic-bezier(0.34, 1.56, 0.64, 1) both;
+}
+
+.jelly-br {
+  animation: jellyFromBottomRight 0.7s cubic-bezier(0.34, 1.56, 0.64, 1) both;
+}
+
+.jelly-left {
+  animation: jellyFromLeft 0.7s cubic-bezier(0.34, 1.56, 0.64, 1) both;
+}
+
+.jelly-right {
+  animation: jellyFromRight 0.7s cubic-bezier(0.34, 1.56, 0.64, 1) both;
+}
+
+.jelly-drop {
+  animation: jellyDropBounce 0.7s cubic-bezier(0.34, 1.56, 0.64, 1) both;
+}
+
+.jelly-rise {
+  animation: jellyRisePop 0.7s cubic-bezier(0.34, 1.56, 0.64, 1) both;
+}
+
+.jelly-swirl {
+  animation: jellyDiagonalSwirl 0.7s cubic-bezier(0.34, 1.56, 0.64, 1) both;
+}
+
+.jelly-snap,
+.jelly-zoomSnap {
+  animation: jellyZoomSnap 0.7s cubic-bezier(0.34, 1.56, 0.64, 1) both;
+}
+
+.jelly-delay-1 {
+  animation-delay: 70ms;
+}
+
+.jelly-delay-2 {
+  animation-delay: 140ms;
+}
+
+.jelly-delay-3 {
+  animation-delay: 210ms;
+}
+
+.jelly-delay-4 {
+  animation-delay: 280ms;
 }
 
 .animate-hero-float {
@@ -513,6 +601,126 @@
   to {
     opacity: 1;
     transform: translateY(0) scale(1);
+  }
+}
+
+@keyframes jellyFromTopLeft {
+  0% {
+    opacity: 0;
+    transform: translate(-56px, -48px) rotate(-6deg) scale(0.84);
+  }
+  60% {
+    opacity: 1;
+    transform: translate(4px, 3px) rotate(1.5deg) scale(1.04, 0.96);
+  }
+  100% {
+    opacity: 1;
+    transform: translate(0, 0) rotate(0deg) scale(1, 1);
+  }
+}
+
+@keyframes jellyFromBottomRight {
+  0% {
+    opacity: 0;
+    transform: translate(56px, 48px) rotate(6deg) scale(0.84);
+  }
+  60% {
+    opacity: 1;
+    transform: translate(-4px, -3px) rotate(-1.5deg) scale(0.96, 1.04);
+  }
+  100% {
+    opacity: 1;
+    transform: translate(0, 0) rotate(0deg) scale(1, 1);
+  }
+}
+
+@keyframes jellyFromLeft {
+  0% {
+    opacity: 0;
+    transform: translate(-72px, 0) skewX(-6deg) scale(0.88);
+  }
+  60% {
+    opacity: 1;
+    transform: translate(6px, 0) skewX(0deg) scale(1.05, 0.95);
+  }
+  100% {
+    opacity: 1;
+    transform: translate(0, 0) skewX(0deg) scale(1, 1);
+  }
+}
+
+@keyframes jellyFromRight {
+  0% {
+    opacity: 0;
+    transform: translate(72px, 0) skewX(6deg) scale(0.88);
+  }
+  60% {
+    opacity: 1;
+    transform: translate(-6px, 0) skewX(0deg) scale(1.05, 0.95);
+  }
+  100% {
+    opacity: 1;
+    transform: translate(0, 0) skewX(0deg) scale(1, 1);
+  }
+}
+
+@keyframes jellyDropBounce {
+  0% {
+    opacity: 0;
+    transform: translateY(-64px) scale(0.8, 1.18);
+  }
+  55% {
+    opacity: 1;
+    transform: translateY(5px) scale(1.08, 0.92);
+  }
+  100% {
+    opacity: 1;
+    transform: translateY(0) scale(1, 1);
+  }
+}
+
+@keyframes jellyRisePop {
+  0% {
+    opacity: 0;
+    transform: translateY(64px) scale(0.85);
+  }
+  60% {
+    opacity: 1;
+    transform: translateY(-5px) scale(1.04, 0.96);
+  }
+  100% {
+    opacity: 1;
+    transform: translateY(0) scale(1, 1);
+  }
+}
+
+@keyframes jellyDiagonalSwirl {
+  0% {
+    opacity: 0;
+    transform: translate(-48px, 52px) rotate(-10deg) scale(0.78);
+  }
+  60% {
+    opacity: 1;
+    transform: translate(3px, -3px) rotate(2deg) scale(1.05);
+  }
+  100% {
+    opacity: 1;
+    transform: translate(0, 0) rotate(0deg) scale(1);
+  }
+}
+
+@keyframes jellyZoomSnap {
+  0% {
+    opacity: 0;
+    transform: scale(0.65) rotate(4deg);
+  }
+  55% {
+    opacity: 1;
+    transform: scale(1.07, 0.94) rotate(-1deg);
+  }
+  100% {
+    opacity: 1;
+    transform: scale(1, 1) rotate(0deg);
   }
 }
 
@@ -1022,5 +1230,14 @@
 
   .animate-hero-float {
     animation: none;
+  }
+
+  button:not(:disabled):hover,
+  a:hover,
+  [role="button"]:hover,
+  button:not(:disabled):active,
+  a:active,
+  [role="button"]:active {
+    transform: none;
   }
 }
