@@ -1088,7 +1088,7 @@ export function App() {
       </main>
 
       {/* Netlify watermark */}
-      <div className="fixed bottom-4 right-4 z-30 font-mono text-[11px] text-zinc-400 opacity-60 transition-opacity hover:opacity-100">
+      <div className="fixed bottom-4 right-4 z-30 font-mono text-[11px] text-white opacity-60 transition-opacity hover:opacity-100">
         Powered by Netlify
       </div>
 

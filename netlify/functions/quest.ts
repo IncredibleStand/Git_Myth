@@ -1,4 +1,4 @@
-import { getDatabase } from '@netlify/database'
+import { getDb } from '../shared/db'
 import type { Config } from '@netlify/functions'
 
 export const config: Config = {
@@ -22,7 +22,7 @@ export default async function handler(req: Request): Promise<Response> {
       return Response.json({ error: 'Username is required.' }, { status: 400 })
     }
 
-    const db = getDatabase()
+    const db = getDb()
     await db.sql`
       ALTER TABLE developers ADD COLUMN IF NOT EXISTS quest_accepted BOOLEAN DEFAULT FALSE
     `

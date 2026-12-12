@@ -1,6 +1,6 @@
 import Anthropic from '@anthropic-ai/sdk'
 import { GoogleGenAI, Type } from '@google/genai'
-import { getDatabase } from '@netlify/database'
+import { getDb } from '../shared/db'
 import type { Config } from '@netlify/functions'
 import { deriveHeroStats } from '../shared/hero-stats'
 
@@ -439,7 +439,7 @@ export default async function handler(req: Request): Promise<Response> {
       )
     }
 
-    const db = getDatabase()
+    const db = getDb()
 
     if (!refresh) {
       const existing = await db.sql`

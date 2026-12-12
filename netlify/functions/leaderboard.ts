@@ -1,4 +1,4 @@
-import { getDatabase } from '@netlify/database'
+import { getDb } from '../shared/db'
 import type { Config } from '@netlify/functions'
 import { deriveHeroStats } from '../shared/hero-stats'
 
@@ -12,7 +12,7 @@ export default async function handler(req: Request): Promise<Response> {
   }
 
   try {
-    const db = getDatabase()
+    const db = getDb()
 
     await db.sql`
       CREATE TABLE IF NOT EXISTS developers (

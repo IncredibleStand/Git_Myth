@@ -51,7 +51,7 @@ const MONTHS_SHORT = [
   'DEC',
 ]
 
-const LEVEL_COLORS = ['#161b22', '#0e4429', '#006d32', '#26a641', '#00FF00']
+const LEVEL_COLORS = ['#212832', '#196c3b', '#26a641', '#39d353', '#00FF00']
 
 const CONTRIBUTION_START = new Date(Date.UTC(2025, 11, 28))
 
@@ -239,7 +239,7 @@ export function QuestRealm3D({
 
   const dockTitle =
     activeMonth === null
-      ? '2026 Overview'
+      ? '2026 Full Year'
       : `${MONTHS_FULL[activeMonth].toUpperCase()} 2026 • ${stats?.commits ?? 0} ${(stats?.commits ?? 0) === 1 ? 'Commit' : 'Commits'}${friendStats ? ` • VS ${friendStats.commits}` : ''}`
 
   useEffect(() => {
@@ -266,18 +266,87 @@ export function QuestRealm3D({
 
     renderer.setPixelRatio(Math.min(window.devicePixelRatio, compact ? 1.5 : 2))
     renderer.setClearColor('#070709', 1)
+    renderer.toneMapping = THREE.ACESFilmicToneMapping
+    renderer.toneMappingExposure = 1.35
     renderer.domElement.style.display = 'block'
     renderer.domElement.style.width = '100%'
     renderer.domElement.style.height = '100%'
     renderer.domElement.style.cursor = 'grab'
     container.appendChild(renderer.domElement)
 
-    scene.add(new THREE.AmbientLight('#77808c', 1.2))
-    const keyLight = new THREE.DirectionalLight('#ffffff', 1.6)
-    keyLight.position.set(12, 24, 16)
+    const starCanvas = document.createElement('canvas')
+    starCanvas.width = 64
+    starCanvas.height = 64
+    const starCtx = starCanvas.getContext('2d')
+    if (starCtx) {
+      const gradient = starCtx.createRadialGradient(32, 32, 0, 32, 32, 32)
+      gradient.addColorStop(0, 'rgba(255,255,255,1)')
+      gradient.addColorStop(0.28, 'rgba(255,255,255,0.95)')
+      gradient.addColorStop(0.55, 'rgba(220,235,255,0.35)')
+      gradient.addColorStop(1, 'rgba(255,255,255,0)')
+      starCtx.fillStyle = gradient
+      starCtx.fillRect(0, 0, 64, 64)
+    }
+    const starTexture = new THREE.CanvasTexture(starCanvas)
+    starTexture.needsUpdate = true
+
+    const starField = new THREE.Group()
+    scene.add(starField)
+
+    const makeStarShell = (
+      count: number,
+      size: number,
+      radiusMin: number,
+      radiusMax: number,
+      bright: boolean
+    ) => {
+      const positions = new Float32Array(count * 3)
+      const colors = new Float32Array(count * 3)
+      const palette = ['#FFFFFF', '#FFF5E8', '#E4EEFF']
+      for (let index = 0; index < count; index += 1) {
+        const radius = radiusMin + Math.random() * (radiusMax - radiusMin)
+        const theta = Math.random() * Math.PI * 2
+        const phi = Math.acos(2 * Math.random() - 1)
+        positions[index * 3] = radius * Math.sin(phi) * Math.cos(theta)
+        positions[index * 3 + 1] = radius * Math.cos(phi)
+        positions[index * 3 + 2] = radius * Math.sin(phi) * Math.sin(theta)
+        const color = new THREE.Color(
+          palette[Math.floor(Math.random() * palette.length)]
+        )
+        const brightness = bright
+          ? 0.85 + Math.random() * 0.15
+          : 0.45 + Math.random() * 0.5
+        colors[index * 3] = color.r * brightness
+        colors[index * 3 + 1] = color.g * brightness
+        colors[index * 3 + 2] = color.b * brightness
+      }
+      const geometry = new THREE.BufferGeometry()
+      geometry.setAttribute('position', new THREE.BufferAttribute(positions, 3))
+      geometry.setAttribute('color', new THREE.BufferAttribute(colors, 3))
+      const material = new THREE.PointsMaterial({
+        size,
+        map: starTexture,
+        vertexColors: true,
+        transparent: true,
+        depthWrite: false,
+        blending: THREE.AdditiveBlending,
+        sizeAttenuation: true,
+      })
+      const points = new THREE.Points(geometry, material)
+      starField.add(points)
+      return { points, material }
+    }
+
+    const fineStars = makeStarShell(1800, 0.45, 45, 135, false)
+    const brightStars = makeStarShell(260, 1.15, 50, 120, true)
+
+    scene.add(new THREE.AmbientLight(0xffffff, 1.15))
+    scene.add(new THREE.HemisphereLight(0xeef6ff, 0x1a2620, 0.95))
+    const keyLight = new THREE.DirectionalLight(0xffffff, 1.65)
+    keyLight.position.set(18, 32, 24)
     scene.add(keyLight)
-    const rimLight = new THREE.DirectionalLight('#00FF00', 0.8)
-    rimLight.position.set(-16, 10, -12)
+    const rimLight = new THREE.DirectionalLight(0xb8ffd0, 0.95)
+    rimLight.position.set(-22, 20, -18)
     scene.add(rimLight)
 
     const maxCount = Math.max(
@@ -327,10 +396,9 @@ export function QuestRealm3D({
 
       const barGeometry = new THREE.BoxGeometry(0.72, 1, 0.72)
       const barMaterial = new THREE.MeshStandardMaterial({
-        roughness: 0.42,
-        metalness: 0.28,
-        emissive: '#00FF00',
-        emissiveIntensity: 0.12,
+        color: 0xffffff,
+        roughness: 0.38,
+        metalness: 0.08,
       })
       const mesh = new THREE.InstancedMesh(
         barGeometry,
@@ -377,6 +445,10 @@ export function QuestRealm3D({
     const friendGraph = friendHero
       ? buildGraph(friendWeeks ?? fallbackWeeks(friendHero), friendOffsetZ, true)
       : null
+
+    const graphLight = new THREE.PointLight('#00FF00', 2.2, 45)
+    graphLight.position.set(0, 6, friendHero ? -5 : 0)
+    scene.add(graphLight)
 
     // Month labels along the front plinth edge
     for (let month = 0; month < 12; month += 1) {
@@ -679,6 +751,10 @@ export function QuestRealm3D({
       const elapsed = clock.getElapsedTime()
       const now = performance.now()
 
+      starField.rotation.y += 0.00018
+      fineStars.material.opacity = 0.78 + Math.sin(elapsed * 0.7) * 0.08
+      brightStars.material.opacity =
+        0.88 + Math.sin(elapsed * 0.9 + 1.4) * 0.1
       const flight = flightRef.current
       if (flight) {
         const progress = Math.min(1, (now - flight.started) / 900)
@@ -911,7 +987,7 @@ export function QuestRealm3D({
                       : 'border border-white/20 text-zinc-200 hover:border-[#00FF00] hover:text-white'
                   }`}
                 >
-                  All
+                  Full Year
                 </button>
                 <button
                   type="button"

@@ -1,7 +1,7 @@
 import { readFileSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
-import { getDatabase } from '@netlify/database'
+import { getDb } from '../shared/db'
 import type { Config } from '@netlify/functions'
 import { Resvg } from '@resvg/resvg-js'
 import { deriveHeroStats } from '../shared/hero-stats'
@@ -157,7 +157,7 @@ export default async function handler(req: Request): Promise<Response> {
   let monthActivity: number[] | null = null
 
   try {
-    const db = getDatabase()
+    const db = getDb()
     const target = userParam || challengerParam
     if (target) {
       const rows = (await db.sql`

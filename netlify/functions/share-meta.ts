@@ -1,4 +1,4 @@
-import { getDatabase } from '@netlify/database'
+import { getDb } from '../shared/db'
 
 interface HeroMetaRow {
   username: string
@@ -27,7 +27,7 @@ export default async function handler(req: Request): Promise<Response> {
   let ogImage = `${canonical}/api/og?user=commit-quest&v=3`
 
   try {
-    const db = getDatabase()
+    const db = getDb()
     if (heroMatch && heroMatch[1]) {
       const username = decodeURIComponent(heroMatch[1]).toLowerCase()
       ogImage = `${canonical}/api/og?user=${encodeURIComponent(username)}&v=3`
