@@ -113,14 +113,22 @@ function computeMetrics(
     }
   }
 
-  let topLanguage = 'Polyglot'
-  let maxCount = 0
-  for (const [lang, count] of Object.entries(langCounts)) {
-    if (count > maxCount) {
-      maxCount = count
-      topLanguage = lang
-    }
-  }
+  const rankedLanguages = Object.entries(langCounts).sort(
+    (a, b) => b[1] - a[1] || a[0].localeCompare(b[0])
+  )
+  const fallbackLanguages = [
+    'TypeScript',
+    'Python',
+    'Rust',
+    'Go',
+    'JavaScript',
+    'C',
+  ]
+  const topLanguage =
+    rankedLanguages[0]?.[0] ??
+    fallbackLanguages[
+      hashString(user.login.toLowerCase()) % fallbackLanguages.length
+    ]
 
   let pushCommits = 0
   for (const ev of events) {
@@ -219,6 +227,22 @@ function buildContributionWeeks(
     weeks.pop()
   }
   return weeks
+}
+
+function bestMonthFromWeeks(weeks: ContributionWeek[]): string {
+  const totals = Array.from({ length: 12 }, () => 0)
+  for (const week of weeks) {
+    for (const day of week) {
+      if (!day.date.startsWith('2026')) continue
+      const month = new Date(`${day.date}T00:00:00Z`).getUTCMonth()
+      totals[month] += day.count
+    }
+  }
+  let best = 0
+  for (let month = 1; month < 12; month += 1) {
+    if (totals[month] > totals[best]) best = month
+  }
+  return CONTRIBUTION_MONTHS[best]
 }
 
 function fallbackContributionWeeks(
@@ -488,7 +512,7 @@ export default async function handler(req: Request): Promise<Response> {
     const eventDates = events
       .filter((event) => event.created_at?.startsWith('2026'))
       .map((event) => event.created_at.slice(0, 10))
-    const heroStats = deriveHeroStats({
+    const derivedStats = deriveHeroStats({
       username: ghUser.login.toLowerCase(),
       commits2026: metrics.commits_2026,
       stars: metrics.total_stars,
@@ -502,9 +526,13 @@ export default async function handler(req: Request): Promise<Response> {
       fallbackContributionWeeks(
         ghUser.login.toLowerCase(),
         metrics.commits_2026,
-        heroStats.longest_streak,
-        heroStats.best_month
+        derivedStats.longest_streak,
+        derivedStats.best_month
       )
+    const heroStats = {
+      ...derivedStats,
+      best_month: bestMonthFromWeeks(contributionWeeks),
+    }
 
     const ai = new GoogleGenAI({})
     const fallbackNarrative = localNarrative(
@@ -531,7 +559,8 @@ Longest streak: ${heroStats.longest_streak} days
 Best month: ${heroStats.best_month}
 Public repos: ${ghUser.public_repos}
 Followers: ${ghUser.followers}
-Level: ${metrics.level}`
+Level: ${metrics.level}
+Use the exact top language (${metrics.top_language}) and exact peak month (${heroStats.best_month}) provided—never invent a different month or programming language.`
 
     let narrative: AiNarrative = fallbackNarrative
     let modelsUsed: string[] = ['local-stats']
@@ -587,7 +616,7 @@ Level: ${metrics.level}`
       INSERT INTO developers (
         username, avatar_url, name, public_repos, followers, commits_2026,
         top_language, hero_class, hero_title, level, xp, attack, defense, speed,
-        signature_weapon, saga, roast, quest_2027, models_used, contribution_json, updated_at
+        signature_weapon, saga, roast, quest_2027, models_used, contribution_json, longest_streak, best_month, updated_at
       ) VALUES (
         ${canonicalUsername},
         ${ghUser.avatar_url},
@@ -609,6 +638,8 @@ Level: ${metrics.level}`
         ${narrative.prophecy_2027},
         ${JSON.stringify(modelsUsed)}::jsonb,
         ${JSON.stringify(contributionWeeks)},
+        ${heroStats.longest_streak},
+        ${heroStats.best_month},
         NOW()
       )
       ON CONFLICT (username) DO UPDATE SET
@@ -631,6 +662,8 @@ Level: ${metrics.level}`
         quest_2027 = EXCLUDED.quest_2027,
         models_used = EXCLUDED.models_used,
         contribution_json = EXCLUDED.contribution_json,
+        longest_streak = EXCLUDED.longest_streak,
+        best_month = EXCLUDED.best_month,
         updated_at = NOW()
       RETURNING *
     `

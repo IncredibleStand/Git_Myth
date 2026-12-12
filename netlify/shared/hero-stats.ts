@@ -97,28 +97,6 @@ export function deriveHeroStats(input: {
     }
   }
 
-  const monthCounts = new Map<string, number>()
-  const dayCounts = new Map<string, number>()
-  for (const dateText of dates) {
-    const date = new Date(`${dateText}T00:00:00Z`)
-    const month = MONTHS[date.getUTCMonth()]
-    const day = DAYS[date.getUTCDay()]
-    monthCounts.set(month, (monthCounts.get(month) ?? 0) + 1)
-    dayCounts.set(day, (dayCounts.get(day) ?? 0) + 1)
-  }
-
-  const topKey = (counts: Map<string, number>) => {
-    let best = ''
-    let bestCount = 0
-    for (const [key, count] of counts.entries()) {
-      if (count > bestCount) {
-        best = key
-        bestCount = count
-      }
-    }
-    return bestCount >= 3 ? best : ''
-  }
-
   const derivedActiveDays = clamp(
     Math.round(Math.sqrt(commits) * 4.2 + 12 + (seed % 28)),
     12,
@@ -133,10 +111,8 @@ export function deriveHeroStats(input: {
   )
   const longestStreak = Math.max(derivedStreak, eventStreak)
 
-  const bestMonth =
-    topKey(monthCounts) || MONTHS[(seed + commits + stars) % MONTHS.length]
-  const bestDay =
-    topKey(dayCounts) || DAYS[(seed * 3 + commits) % DAYS.length]
+  const bestMonth = MONTHS[(seed + commits + stars) % MONTHS.length]
+  const bestDay = DAYS[(seed * 3 + commits) % DAYS.length]
 
   const commitFactor = 0.32 + (seed % 30) / 100
   const streakFactor = 0.4 + ((seed * 3) % 24) / 100

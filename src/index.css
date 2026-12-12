@@ -227,11 +227,11 @@ a:active,
 }
 
 .marquee-left {
-  animation: marqueeLeft 42s linear infinite;
+  animation: marqueeLeft 16s linear infinite;
 }
 
 .marquee-right {
-  animation: marqueeRight 48s linear infinite;
+  animation: marqueeLeft 20s linear infinite reverse;
 }
 
 .marquee-mask:hover .marquee-left,
@@ -759,11 +759,11 @@ a:active,
 
 @keyframes marqueeLeft {
   0% {
-    transform: translateX(0%);
+    transform: translate3d(0, 0, 0);
   }
 
   100% {
-    transform: translateX(-50%);
+    transform: translate3d(-50%, 0, 0);
   }
 }
 

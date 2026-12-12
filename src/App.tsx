@@ -776,14 +776,20 @@ export function App() {
 
   const marqueeRowA = useMemo(() => {
     const base = marqueeLegends.filter((_, index) => index % 2 === 0)
-    const row = base.length > 0 ? base : marqueeLegends
-    return [...row, ...row]
+    const source = base.length > 0 ? base : marqueeLegends
+    if (source.length === 0) return []
+    const filled: MarqueeEntry[] = []
+    while (filled.length < 10) filled.push(...source)
+    return [...filled, ...filled]
   }, [marqueeLegends])
 
   const marqueeRowB = useMemo(() => {
     const base = marqueeLegends.filter((_, index) => index % 2 === 1)
-    const row = base.length > 0 ? base : [...marqueeLegends].reverse()
-    return [...row, ...row]
+    const source = base.length > 0 ? base : [...marqueeLegends].reverse()
+    if (source.length === 0) return []
+    const filled: MarqueeEntry[] = []
+    while (filled.length < 10) filled.push(...source)
+    return [...filled, ...filled]
   }, [marqueeLegends])
 
   useEffect(() => {
