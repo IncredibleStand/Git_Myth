@@ -587,7 +587,7 @@ export function StoryDeckModal({
         {slide === 3 && (
           <div
             key={`${hero.username}-3`}
-            className="w-full h-full bg-[#ff3898] text-[#09090b] p-7 pt-20 flex flex-col justify-between relative overflow-hidden"
+            className="w-full h-full bg-[#ff3898] text-[#09090b] p-7 pt-20 sm:px-8 flex flex-col justify-between relative overflow-hidden"
           >
             <div className="pointer-events-none absolute -right-10 top-24 -rotate-12 text-5xl font-black uppercase opacity-10 whitespace-nowrap">
               commit git commit
@@ -596,7 +596,13 @@ export function StoryDeckModal({
               YOUR 2026 RPG CLASS
             </div>
             <div>
-              <h2 className="jelly-swirl jelly-delay-1 font-display text-[clamp(2.4rem,9.5vw,3.8rem)] font-extrabold uppercase leading-[0.98] tracking-tight mb-3 break-normal">
+              <h2
+                className={`jelly-swirl jelly-delay-1 font-display ${
+                  hero.hero_class.length > 10
+                    ? 'text-[28px] sm:text-[34px]'
+                    : 'text-4xl sm:text-5xl'
+                } font-black uppercase tracking-tight leading-[1.08] max-w-full break-words mb-3`}
+              >
                 {hero.hero_class}
               </h2>
               <p className="jelly-br jelly-delay-2 text-lg font-bold italic">

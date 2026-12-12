@@ -487,9 +487,11 @@ export function App() {
     showToast('Legendary Overdrive unlocked')
   }, [showToast])
 
-  const fetchLeaderboard = useCallback(async () => {
+  const fetchLeaderboard = useCallback(async (cacheBust = false) => {
     try {
-      const res = await fetch('/api/leaderboard')
+      const res = await fetch(
+        cacheBust ? `/api/leaderboard?t=${Date.now()}` : '/api/leaderboard'
+      )
       if (res.ok) {
         const data = (await res.json()) as LeaderboardResponse
         setLeaderboard(data)
@@ -574,7 +576,7 @@ export function App() {
         upsertLegend(data.hero)
         setStoryOpen(true)
         window.history.replaceState(null, '', `/hero/${clean}`)
-        void fetchLeaderboard()
+        void fetchLeaderboard(true)
       } catch (err) {
         setHeroError(
           err instanceof Error ? err.message : 'Something went wrong.'
@@ -650,7 +652,7 @@ export function App() {
     if (forged.hero) {
       setVsFriend(forged.hero)
       upsertLegend(forged.hero)
-      void fetchLeaderboard()
+      void fetchLeaderboard(true)
     } else if (forged.status === 404) {
       setVsCompareError(
         `Could not find GitHub user @${clean}. Check the handle and try again.`
@@ -672,12 +674,27 @@ export function App() {
     window.history.replaceState(null, '', '/')
   }
 
+  const dedupedLegends = useMemo(() => {
+    const roster = leaderboard?.legends ?? leaderboard?.developers ?? []
+    const seen = new Set<string>()
+    return roster.filter((dev) => {
+      const key = dev.username.toLowerCase()
+      if (seen.has(key)) return false
+      seen.add(key)
+      return true
+    })
+  }, [leaderboard])
+
   const sortedDevelopers = useMemo(
-    () => [...(leaderboard?.developers ?? [])].sort((a, b) => b.xp - a.xp),
-    [leaderboard]
+    () =>
+      [...dedupedLegends].sort(
+        (a, b) => Number(b.xp || 0) - Number(a.xp || 0)
+      ),
+    [dedupedLegends]
   )
 
   const featuredHero = sortedDevelopers[0] ?? hero ?? FALLBACK_HERO
+  const topFiveLegends = sortedDevelopers.slice(0, 5)
 
   const openRealm = (subject: Hero, friend: Hero | null = null) => {
     setRealmHero(subject)
@@ -745,24 +762,14 @@ export function App() {
   }
 
   const marqueeLegends = useMemo<MarqueeEntry[]>(() => {
-    const roster = leaderboard?.legends ?? leaderboard?.developers ?? []
-    const source = roster.length > 0 ? roster : sortedDevelopers
-    const seen = new Set<string>()
-    const entries = source
-      .map((dev) => ({
-        username: dev.username,
-        avatar_url: dev.avatar_url,
-        hero_class: dev.hero_class,
-        level: dev.level,
-        xp: dev.xp ?? 0,
-        top_language: dev.top_language,
-      }))
-      .filter((entry) => {
-        const key = entry.username.toLowerCase()
-        if (seen.has(key)) return false
-        seen.add(key)
-        return true
-      })
+    const entries = dedupedLegends.map((dev) => ({
+      username: dev.username,
+      avatar_url: dev.avatar_url,
+      hero_class: dev.hero_class,
+      level: dev.level,
+      xp: dev.xp ?? 0,
+      top_language: dev.top_language,
+    }))
     if (entries.length > 0) return entries
     return JUDGE_PRESETS.map((preset) => ({
       username: preset.handle,
@@ -772,7 +779,7 @@ export function App() {
       xp: preset.xp,
       top_language: preset.language,
     }))
-  }, [leaderboard, sortedDevelopers])
+  }, [dedupedLegends])
 
   const marqueeRowA = useMemo(() => {
     const base = marqueeLegends.filter((_, index) => index % 2 === 0)
@@ -1135,13 +1142,13 @@ export function App() {
                   </span>
                 </div>
 
-                {sortedDevelopers.length === 0 ? (
+                {topFiveLegends.length === 0 ? (
                   <div className="rounded-2xl border border-dashed border-white/15 p-6 text-center font-mono text-[10px] uppercase tracking-wider text-zinc-300">
                     No legends unwrapped yet. Claim the first seat.
                   </div>
                 ) : (
                   <div className="overflow-hidden rounded-2xl border border-white/10">
-                    {sortedDevelopers.map((dev, index) => (
+                    {topFiveLegends.map((dev, index) => (
                       <div
                         key={dev.username}
                         role="button"
@@ -1154,7 +1161,7 @@ export function App() {
                             handleSummon(dev.username)
                           }
                         }}
-                        className={`flex w-full cursor-pointer items-center justify-between px-3 py-3 text-left transition-colors hover:bg-white/[0.04] ${index < sortedDevelopers.length - 1
+                        className={`flex w-full cursor-pointer items-center justify-between px-3 py-3 text-left transition-colors hover:bg-white/[0.04] ${index < topFiveLegends.length - 1
                           ? 'border-b border-white/10'
                           : ''
                           }`}
@@ -1188,11 +1195,6 @@ export function App() {
                               >
                                 ↗
                               </a>
-                              {dev.quest_accepted && (
-                                <span className="ml-1.5 shrink-0 rounded-full bg-[#00FF00] px-2 py-0.5 font-mono text-[8px] font-bold uppercase text-[#09090b]">
-                                  ON QUEST
-                                </span>
-                              )}
                             </div>
                             <div className="mt-1 truncate font-mono text-[9px] uppercase text-zinc-300">
                               {dev.hero_class}

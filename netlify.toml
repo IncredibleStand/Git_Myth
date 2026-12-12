@@ -7,6 +7,19 @@
   included_files = ["netlify/functions/fonts/**"]
   node_bundler = "esbuild"
 
+[[edge_functions]]
+  function = "og-meta"
+  path = "/"
+
+[[edge_functions]]
+  function = "og-meta"
+  path = "/vs/*"
+
+[[redirects]]
+  from = "/api/og-card"
+  to = "/api/og"
+  status = 200
+
 [[redirects]]
   from = "/api/quest"
   to = "/.netlify/functions/quest"

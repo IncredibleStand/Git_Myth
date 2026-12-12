@@ -84,7 +84,7 @@ const memorySql: SqlTag = async (strings, ...values) => {
     }
     return Array.from(memoryDevelopers.values())
       .sort((a, b) => Number(b.xp ?? 0) - Number(a.xp ?? 0))
-      .slice(0, 15)
+      .slice(0, 50)
       .map((row) => ({ ...row }))
   }
 

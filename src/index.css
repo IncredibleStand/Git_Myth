@@ -227,11 +227,11 @@ a:active,
 }
 
 .marquee-left {
-  animation: marqueeLeft 16s linear infinite;
+  animation: marqueeLeft 40s linear infinite;
 }
 
 .marquee-right {
-  animation: marqueeLeft 20s linear infinite reverse;
+  animation: marqueeLeft 50s linear infinite reverse;
 }
 
 .marquee-mask:hover .marquee-left,
@@ -618,10 +618,12 @@ a:active,
     opacity: 0;
     transform: translate(-56px, -48px) rotate(-6deg) scale(0.84);
   }
+
   60% {
     opacity: 1;
     transform: translate(4px, 3px) rotate(1.5deg) scale(1.04, 0.96);
   }
+
   100% {
     opacity: 1;
     transform: translate(0, 0) rotate(0deg) scale(1, 1);
@@ -633,10 +635,12 @@ a:active,
     opacity: 0;
     transform: translate(56px, 48px) rotate(6deg) scale(0.84);
   }
+
   60% {
     opacity: 1;
     transform: translate(-4px, -3px) rotate(-1.5deg) scale(0.96, 1.04);
   }
+
   100% {
     opacity: 1;
     transform: translate(0, 0) rotate(0deg) scale(1, 1);
@@ -648,10 +652,12 @@ a:active,
     opacity: 0;
     transform: translate(-72px, 0) skewX(-6deg) scale(0.88);
   }
+
   60% {
     opacity: 1;
     transform: translate(6px, 0) skewX(0deg) scale(1.05, 0.95);
   }
+
   100% {
     opacity: 1;
     transform: translate(0, 0) skewX(0deg) scale(1, 1);
@@ -663,10 +669,12 @@ a:active,
     opacity: 0;
     transform: translate(72px, 0) skewX(6deg) scale(0.88);
   }
+
   60% {
     opacity: 1;
     transform: translate(-6px, 0) skewX(0deg) scale(1.05, 0.95);
   }
+
   100% {
     opacity: 1;
     transform: translate(0, 0) skewX(0deg) scale(1, 1);
@@ -678,10 +686,12 @@ a:active,
     opacity: 0;
     transform: translateY(-64px) scale(0.8, 1.18);
   }
+
   55% {
     opacity: 1;
     transform: translateY(5px) scale(1.08, 0.92);
   }
+
   100% {
     opacity: 1;
     transform: translateY(0) scale(1, 1);
@@ -693,10 +703,12 @@ a:active,
     opacity: 0;
     transform: translateY(64px) scale(0.85);
   }
+
   60% {
     opacity: 1;
     transform: translateY(-5px) scale(1.04, 0.96);
   }
+
   100% {
     opacity: 1;
     transform: translateY(0) scale(1, 1);
@@ -708,10 +720,12 @@ a:active,
     opacity: 0;
     transform: translate(-48px, 52px) rotate(-10deg) scale(0.78);
   }
+
   60% {
     opacity: 1;
     transform: translate(3px, -3px) rotate(2deg) scale(1.05);
   }
+
   100% {
     opacity: 1;
     transform: translate(0, 0) rotate(0deg) scale(1);
@@ -723,10 +737,12 @@ a:active,
     opacity: 0;
     transform: scale(0.65) rotate(4deg);
   }
+
   55% {
     opacity: 1;
     transform: scale(1.07, 0.94) rotate(-1deg);
   }
+
   100% {
     opacity: 1;
     transform: scale(1, 1) rotate(0deg);

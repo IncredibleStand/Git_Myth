@@ -143,13 +143,9 @@ export default async function handler(req: Request): Promise<Response> {
 
     const [developers, recentBattles, statsRows] = await Promise.all([
       db.sql`
-        SELECT username, avatar_url, name, hero_class, hero_title, level, xp,
-               attack, defense, speed, top_language, commits_2026,
-               public_repos, followers, contribution_json, updated_at,
-               COALESCE(quest_accepted, FALSE) AS quest_accepted
-        FROM developers
-        ORDER BY updated_at DESC NULLS LAST, xp DESC
-        LIMIT 100
+        SELECT * FROM developers
+        ORDER BY COALESCE(xp, 0)::bigint DESC
+        LIMIT 50
       `,
       db.sql`
         SELECT
@@ -185,6 +181,15 @@ export default async function handler(req: Request): Promise<Response> {
         publicRepos: Number(dev.public_repos) || 0,
         followers: Number(dev.followers) || 0,
       })
+      const consistentStats = {
+        ...extra,
+        longest_streak:
+          Number(dev.longest_streak) || extra.longest_streak,
+        best_month:
+          typeof dev.best_month === 'string' && dev.best_month
+            ? dev.best_month
+            : extra.best_month,
+      }
       let contribution_weeks: unknown = undefined
       if (typeof contribution_json === 'string' && contribution_json) {
         try {
@@ -193,7 +198,7 @@ export default async function handler(req: Request): Promise<Response> {
           contribution_weeks = undefined
         }
       }
-      return { ...rest, ...extra, contribution_weeks }
+      return { ...rest, ...consistentStats, contribution_weeks }
     })
 
     return Response.json(
@@ -210,8 +215,7 @@ export default async function handler(req: Request): Promise<Response> {
       },
       {
         headers: {
-          'Cache-Control':
-            'public, max-age=5, s-maxage=10, stale-while-revalidate=30',
+          'Cache-Control': 'no-store, max-age=0',
         },
       }
     )

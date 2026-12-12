@@ -12,6 +12,7 @@ export const config: Config = {
 
 interface HeroRow {
   username: string
+  name?: string | null
   avatar_url?: string
   hero_class: string
   signature_weapon?: string
@@ -164,14 +165,108 @@ function fallbackHero(username: string): HeroRow {
   }
 }
 
+function brandCardSvg(): string {
+  const t = (
+    x: number,
+    y: number,
+    size: number,
+    fill: string,
+    weight: number,
+    content: string,
+    extra = ''
+  ) =>
+    `<text x="${x}" y="${y}" font-family="Space Grotesk" font-size="${size}" font-weight="${weight}" fill="${fill}" ${extra}>${escapeXml(content)}</text>`
+
+  const matrix: string[] = []
+  for (let row = 0; row < 12; row += 1) {
+    for (let col = 0; col < 20; col += 1) {
+      const opacity = 0.05 + (((row * 7 + col * 3) % 5) / 4) * 0.13
+      matrix.push(
+        `<rect x="${700 + col * 22}" y="${60 + row * 24}" width="14" height="14" rx="3" fill="#00FF00" opacity="${opacity.toFixed(2)}" />`
+      )
+    }
+  }
+
+  return `<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="630" viewBox="0 0 1200 630">
+  <rect width="1200" height="630" fill="#070709" />
+  <rect x="20" y="20" width="1160" height="590" rx="28" fill="#070709" stroke="#27272a" stroke-width="2" />
+
+  ${mythBadgeSvg(76, 52, 44)}
+  ${t(134, 84, 28, '#fafafa', 700, 'GitMyth 2026')}
+
+  ${t(76, 220, 78, '#ffffff', 800, 'Code is')}
+  ${t(76, 296, 78, '#00FF00', 800, 'Mythology.')}
+
+  ${t(76, 360, 24, '#A1A1AA', 500, 'Enter any GitHub handle.')}
+  ${t(76, 394, 24, '#A1A1AA', 500, 'Watch your 2026 as an RPG story.')}
+  ${t(76, 428, 24, '#A1A1AA', 500, 'Get a card to share.')}
+
+  <rect x="76" y="490" width="330" height="54" rx="27" fill="#00FF00" />
+  ${t(100, 525, 18, '#070709', 700, 'gitmyth.netlify.app')}
+  <path d="M298 508 L314 517 L298 526 Z" fill="#070709" />
+
+  ${matrix.join('')}
+
+  <g transform="rotate(-5 830 280)">
+    <rect x="720" y="140" width="220" height="280" rx="24" fill="#FF2A85" stroke="#070709" stroke-width="3" />
+    ${t(748, 190, 14, '#09090b', 700, 'TOTAL COMMITS')}
+    ${t(748, 280, 64, '#09090b', 800, '4,856')}
+    ${t(748, 330, 14, '#09090b', 700, 'SHIPPED IN 2026')}
+  </g>
+
+  <g transform="rotate(4 960 340)">
+    <rect x="860" y="220" width="240" height="300" rx="24" fill="#00FF00" stroke="#070709" stroke-width="3" />
+    <rect x="884" y="244" width="192" height="120" rx="18" fill="#0D0D12" />
+    ${t(900, 280, 13, '#fafafa', 700, 'LONGEST STREAK')}
+    ${t(900, 330, 40, '#00FF00', 800, '27d')}
+    ${t(900, 390, 13, '#09090b', 700, 'RPG CLASS')}
+    ${t(900, 420, 20, '#09090b', 800, 'Chronomancer')}
+    ${t(900, 480, 13, '#09090b', 700, '2026 EDITION')}
+  </g>
+
+  ${t(1124, 594, 13, '#71717a', 700, 'POWERED BY NETLIFY', 'text-anchor="end"')}
+</svg>`
+}
+
+async function renderPng(svg: string): Promise<Response> {
+  const fontPath = await getFontPath()
+  const resvg = new Resvg(svg, {
+    fitTo: { mode: 'width', value: 1200 },
+    font: {
+      fontFiles: fontPath ? [fontPath] : [],
+      loadSystemFonts: false,
+      defaultFontFamily: 'Space Grotesk',
+    },
+  })
+  const pngBuffer = resvg.render().asPng()
+
+  return new Response(new Uint8Array(pngBuffer), {
+    status: 200,
+    headers: {
+      'Content-Type': 'image/png',
+      'Cache-Control': 'public, max-age=300, s-maxage=600',
+    },
+  })
+}
+
 export default async function handler(req: Request): Promise<Response> {
   const url = new URL(req.url)
-  const userParam = (url.searchParams.get('user') || '').trim().toLowerCase()
+  const rawUser =
+    url.searchParams.get('u') ||
+    url.searchParams.get('username') ||
+    url.searchParams.get('user') ||
+    ''
+  const userParam = rawUser.trim().replace(/^@/, '').toLowerCase()
   const challengerParam = (url.searchParams.get('challenger') || '').trim().toLowerCase()
   const opponentParam = (url.searchParams.get('opponent') || '').trim().toLowerCase()
 
+  if (!userParam && !challengerParam) {
+    return renderPng(brandCardSvg())
+  }
+
   let hero = fallbackHero(userParam || challengerParam || 'torvalds')
   let monthActivity: number[] | null = null
+  let foundInDb = false
 
   try {
     const db = getDb()
@@ -184,6 +279,7 @@ export default async function handler(req: Request): Promise<Response> {
         LIMIT 1
       `) as HeroRow[]
       if (rows.length > 0) {
+        foundInDb = true
         const row = rows[0]
         const extra = deriveHeroStats({
           username: row.username,
@@ -219,13 +315,53 @@ export default async function handler(req: Request): Promise<Response> {
     // Use the fallback hero when the database is unavailable.
   }
 
+  if (userParam && !foundInDb) {
+    try {
+      const controller = new AbortController()
+      const timer = setTimeout(() => controller.abort(), 2500)
+      const ghRes = await fetch(
+        `https://api.github.com/users/${encodeURIComponent(userParam)}`,
+        {
+          headers: {
+            'User-Agent': 'GitMyth-2026',
+            Accept: 'application/vnd.github+json',
+          },
+          signal: controller.signal,
+        }
+      )
+      clearTimeout(timer)
+      if (ghRes.ok) {
+        const gh = (await ghRes.json()) as {
+          login: string
+          name: string | null
+          avatar_url: string
+          public_repos: number
+          followers: number
+        }
+        hero = {
+          ...hero,
+          username: gh.login.toLowerCase(),
+          avatar_url: gh.avatar_url,
+          name: gh.name || gh.login,
+          public_repos: gh.public_repos,
+          followers: gh.followers,
+        }
+      }
+    } catch {
+      // Keep the deterministic fallback stats for this handle.
+    }
+  }
+
   const username = hero.username
   const seed = seedFrom(username)
   const avatarUrl =
     hero.avatar_url ||
     `https://avatars.githubusercontent.com/${encodeURIComponent(username)}?s=240`
-  const avatarData = await fetchAvatarDataUri(avatarUrl)
-  const fontPath = await getFontPath()
+  const avatarData =
+    (await fetchAvatarDataUri(avatarUrl)) ??
+    (await fetchAvatarDataUri(
+      `https://github.com/${encodeURIComponent(username)}.png`
+    ))
   const initials = username.slice(0, 2).toUpperCase()
 
   const t = (
@@ -311,21 +447,5 @@ export default async function handler(req: Request): Promise<Response> {
   ${t(1124, 558, 13, '#fafafa', 700, 'POWERED BY NETLIFY', 'text-anchor="end"')}
 </svg>`
 
-  const resvg = new Resvg(svg, {
-    fitTo: { mode: 'width', value: 1200 },
-    font: {
-      fontFiles: fontPath ? [fontPath] : [],
-      loadSystemFonts: false,
-      defaultFontFamily: 'Space Grotesk',
-    },
-  })
-  const pngBuffer = resvg.render().asPng()
-
-  return new Response(new Uint8Array(pngBuffer), {
-    status: 200,
-    headers: {
-      'Content-Type': 'image/png',
-      'Cache-Control': 'public, max-age=3600, s-maxage=86400',
-    },
-  })
+  return renderPng(svg)
 }
