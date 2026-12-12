@@ -467,12 +467,21 @@ export default async function handler(req: Request): Promise<Response> {
       `
       if (existing.length > 0) {
         const row = existing[0] as Record<string, unknown>
-        const extra = deriveHeroStats({
+        const derived = deriveHeroStats({
           username: String(row.username ?? rawUsername),
           commits2026: Number(row.commits_2026) || 0,
           publicRepos: Number(row.public_repos) || 0,
           followers: Number(row.followers) || 0,
         })
+        const extra = {
+          ...derived,
+          longest_streak:
+            Number(row.longest_streak) || derived.longest_streak,
+          best_month:
+            typeof row.best_month === 'string' && row.best_month
+              ? row.best_month
+              : derived.best_month,
+        }
         const storedWeeks = parseStoredWeeks(row.contribution_json)
         const contributionWeeks =
           storedWeeks ??
