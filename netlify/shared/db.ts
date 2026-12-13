@@ -77,7 +77,7 @@ const memorySql: SqlTag = async (strings, ...values) => {
   }
 
   if (lower.includes('from developers')) {
-    if (lower.includes('where lower(username)')) {
+    if (lower.includes('where')) {
       const username = String(values[0] ?? '').toLowerCase()
       const row = memoryDevelopers.get(username)
       return row ? [{ ...row }] : []
@@ -144,6 +144,9 @@ export async function ensureSchema(db: DatabaseLike = getDb()): Promise<void> {
   await db.sql`ALTER TABLE developers ADD COLUMN IF NOT EXISTS contribution_json TEXT`
   await db.sql`ALTER TABLE developers ADD COLUMN IF NOT EXISTS longest_streak INTEGER`
   await db.sql`ALTER TABLE developers ADD COLUMN IF NOT EXISTS best_month TEXT`
+  await db.sql`ALTER TABLE developers ADD COLUMN IF NOT EXISTS active_days INTEGER`
+  await db.sql`ALTER TABLE developers ADD COLUMN IF NOT EXISTS stars INTEGER`
+  await db.sql`ALTER TABLE developers ADD COLUMN IF NOT EXISTS daily_contributions JSONB`
   await db.sql`
     CREATE TABLE IF NOT EXISTS battles (
       id SERIAL PRIMARY KEY,

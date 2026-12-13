@@ -6,10 +6,13 @@ import type {
 } from 'react'
 import { Sparkles, Trophy } from 'lucide-react'
 import { QuestRealm3D } from './components/QuestRealm3D'
+import { HowItWorksPage } from './components/HowItWorksPage'
+import { RateLimitWhy, isRateLimitMessage } from './components/RateLimitWhy'
 import { StarfieldBg } from './components/StarfieldBg'
 import { StoryDeckModal } from './components/StoryDeckModal'
 import { VsChallengeView } from './components/VsChallengeView'
 import { soundtrack } from './utils/soundtrack'
+import { levelForXp } from '../shared/rpg'
 import type { Hero, LeaderboardResponse } from './types'
 
 interface Preset {
@@ -113,6 +116,55 @@ const MYTH_LOOKS: { className: string; style: CSSProperties }[] = [
     },
   },
 ]
+
+const LEGEND_STORAGE_KEY = 'gitmyth_unwrapped_legends_v1'
+
+function readStoredLegends(): Hero[] {
+  if (typeof window === 'undefined') return []
+  try {
+    const parsed = JSON.parse(
+      window.localStorage.getItem(LEGEND_STORAGE_KEY) || '[]'
+    )
+    return Array.isArray(parsed) ? (parsed as Hero[]) : []
+  } catch {
+    return []
+  }
+}
+
+function writeStoredLegends(legends: Hero[]) {
+  if (typeof window === 'undefined') return
+  try {
+    window.localStorage.setItem(
+      LEGEND_STORAGE_KEY,
+      JSON.stringify(legends.slice(0, 50))
+    )
+  } catch {
+    // Storage can be unavailable in private mode.
+  }
+}
+
+function mergeLegendLists(primary: Hero[], secondary: Hero[]): Hero[] {
+  const byUser = new Map<string, Hero>()
+  for (const item of [...primary, ...secondary]) {
+    const key = item.username.toLowerCase()
+    const existing = byUser.get(key)
+    if (!existing) {
+      byUser.set(key, item)
+      continue
+    }
+    const itemXp = Number(item.xp || 0)
+    const existingXp = Number(existing.xp || 0)
+    const itemUpdated = Date.parse(item.updated_at ?? '') || 0
+    const existingUpdated = Date.parse(existing.updated_at ?? '') || 0
+    if (
+      itemXp > existingXp ||
+      (itemXp === existingXp && itemUpdated > existingUpdated)
+    ) {
+      byUser.set(key, item)
+    }
+  }
+  return Array.from(byUser.values())
+}
 
 const FALLBACK_HERO: Hero = {
   username: 'biilmann',
@@ -379,16 +431,15 @@ function StoryLoadingCard({
               const isActive = index === activeCell
               const shade =
                 CONTRIBUTION_SHADES[
-                  (index * 7 + seed) % CONTRIBUTION_SHADES.length
+                (index * 7 + seed) % CONTRIBUTION_SHADES.length
                 ]
               return (
                 <div key={index} className="p-1">
                   <div
-                    className={`h-9 w-9 rounded-lg transition-all duration-300 sm:h-10 sm:w-10 ${
-                      isActive
-                        ? '-rotate-6 scale-110 ring-2 ring-white ring-offset-2 ring-offset-[#0B0B0E]'
-                        : ''
-                    }`}
+                    className={`h-9 w-9 rounded-lg transition-all duration-300 sm:h-10 sm:w-10 ${isActive
+                      ? '-rotate-6 scale-110 ring-2 ring-white ring-offset-2 ring-offset-[#0B0B0E]'
+                      : ''
+                      }`}
                     style={{ backgroundColor: isActive ? '#C6FF00' : shade }}
                   />
                 </div>
@@ -446,6 +497,8 @@ export function App() {
   const [realmHero, setRealmHero] = useState<Hero | null>(null)
   const [realmFriend, setRealmFriend] = useState<Hero | null>(null)
   const [isRealmOpen, setIsRealmOpen] = useState(false)
+  const realmRequestRef = useRef(0)
+  const previewFetchRef = useRef<string | null>(null)
   const [realmPromptOpen, setRealmPromptOpen] = useState(false)
   const [realmUsernameInput, setRealmUsernameInput] = useState('')
   const [realmLoading, setRealmLoading] = useState(false)
@@ -471,6 +524,13 @@ export function App() {
   const [overdrive, setOverdrive] = useState(false)
   const [burstKey, setBurstKey] = useState(0)
   const [mythIndex, setMythIndex] = useState(0)
+  const [howItWorksOpen, setHowItWorksOpen] = useState(() => {
+    if (typeof window === 'undefined') return false
+    return (
+      window.location.pathname.startsWith('/how-it-works') ||
+      new URLSearchParams(window.location.search).get('page') === 'how-it-works'
+    )
+  })
   const [toast, setToast] = useState<{ id: number; message: string } | null>(null)
   const [previewPreset, setPreviewPreset] = useState<string | null>(null)
 
@@ -494,9 +554,18 @@ export function App() {
       )
       if (res.ok) {
         const data = (await res.json()) as LeaderboardResponse
-        setLeaderboard(data)
-        const roster = data.legends ?? data.developers ?? []
-        const count = data.totalCount ?? Math.max(roster.length, 4)
+        const stored = readStoredLegends()
+        const roster = mergeLegendLists(
+          data.legends ?? data.developers ?? [],
+          stored
+        )
+        setLeaderboard({
+          ...data,
+          developers: roster,
+          legends: roster,
+          totalCount: Math.max(data.totalCount ?? 0, roster.length),
+        })
+        const count = Math.max(data.totalCount ?? 0, roster.length, 4)
         setTotalForgedCount((previous) => Math.max(previous, count))
       }
     } catch {
@@ -506,6 +575,7 @@ export function App() {
 
   const upsertLegend = useCallback((nextHero: Hero) => {
     const key = nextHero.username.toLowerCase()
+    writeStoredLegends(mergeLegendLists([nextHero], readStoredLegends()))
     const currentRoster =
       leaderboardRef.current?.legends ??
       leaderboardRef.current?.developers ??
@@ -520,18 +590,18 @@ export function App() {
     setLeaderboard((previous) =>
       previous
         ? {
-            ...previous,
-            developers: roster,
-            legends: roster,
-            totalCount: Math.max(previous.totalCount ?? 0, roster.length),
-          }
+          ...previous,
+          developers: roster,
+          legends: roster,
+          totalCount: Math.max(previous.totalCount ?? 0, roster.length),
+        }
         : {
-            developers: roster,
-            legends: roster,
-            totalCount: roster.length,
-            recent_battles: [],
-            stats: { total_heroes: roster.length, total_battles: 0 },
-          }
+          developers: roster,
+          legends: roster,
+          totalCount: roster.length,
+          recent_battles: [],
+          stats: { total_heroes: roster.length, total_battles: 0 },
+        }
     )
     setTotalForgedCount((previous) =>
       alreadyListed
@@ -553,15 +623,23 @@ export function App() {
       setSummoningUser(clean)
 
       try {
-        const res = await fetch('/api/unwrap', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ username: clean, refresh }),
-        })
+        const res = await fetch(
+          `/api/unwrap?u=${encodeURIComponent(clean)}`,
+          {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ username: clean, refresh }),
+          }
+        )
         const data = (await res.json()) as { hero?: Hero; error?: string }
 
         if (!res.ok || !data.hero) {
           throw new Error(data.error || 'Failed to unwrap developer.')
+        }
+        if (data.hero.username.toLowerCase() !== clean) {
+          throw new Error(
+            `Summoning mismatch for @${clean}. Please try again.`
+          )
         }
 
         const elapsed = Date.now() - startedAt
@@ -597,13 +675,25 @@ export function App() {
         return { hero: null, status: 400, error: 'Enter a GitHub username.' }
       }
       try {
-        const res = await fetch('/api/unwrap', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ username: clean }),
-        })
+        const res = await fetch(
+          `/api/unwrap?u=${encodeURIComponent(clean)}`,
+          {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ username: clean }),
+          }
+        )
         const data = (await res.json()) as { hero?: Hero; error?: string }
-        if (res.ok && data.hero) return { hero: data.hero, status: 200 }
+        if (res.ok && data.hero) {
+          if (data.hero.username.toLowerCase() !== clean) {
+            return {
+              hero: null,
+              status: 409,
+              error: `Summoning mismatch for @${clean}. Please try again.`,
+            }
+          }
+          return { hero: data.hero, status: 200 }
+        }
         return { hero: null, status: res.status, error: data.error }
       } catch {
         return { hero: null, status: 0, error: 'Network error.' }
@@ -630,6 +720,7 @@ export function App() {
       const forged = await forgeHeroProfile(clean)
       if (forged.hero) {
         setVsHero(forged.hero)
+        upsertLegend(forged.hero)
         window.history.replaceState(null, '', `/vs/${clean}`)
         void fetchLeaderboard()
       } else {
@@ -676,13 +767,18 @@ export function App() {
 
   const dedupedLegends = useMemo(() => {
     const roster = leaderboard?.legends ?? leaderboard?.developers ?? []
-    const seen = new Set<string>()
-    return roster.filter((dev) => {
-      const key = dev.username.toLowerCase()
-      if (seen.has(key)) return false
-      seen.add(key)
-      return true
-    })
+    const byUser = new Map<string, Hero>()
+    for (const item of roster) {
+      const key = item.username.toLowerCase()
+      const existing = byUser.get(key)
+      if (!existing || Number(item.xp || 0) > Number(existing.xp || 0)) {
+        byUser.set(key, {
+          ...item,
+          level: levelForXp(Number(item.xp || 0)),
+        })
+      }
+    }
+    return Array.from(byUser.values())
   }, [leaderboard])
 
   const sortedDevelopers = useMemo(
@@ -696,13 +792,63 @@ export function App() {
   const featuredHero = sortedDevelopers[0] ?? hero ?? FALLBACK_HERO
   const topFiveLegends = sortedDevelopers.slice(0, 5)
 
+  useEffect(() => {
+    if (leaderboard === null) return
+    const target = sortedDevelopers[0]
+    if (!target || target.daily_contributions?.length) return
+    const key = target.username.toLowerCase()
+    if (previewFetchRef.current === key) return
+    previewFetchRef.current = key
+    void forgeHeroProfile(key).then((forged) => {
+      if (forged.hero) {
+        upsertLegend(forged.hero)
+        void fetchLeaderboard(true)
+      }
+    })
+  }, [
+    leaderboard,
+    sortedDevelopers,
+    forgeHeroProfile,
+    upsertLegend,
+    fetchLeaderboard,
+  ])
+
   const openRealm = (subject: Hero, friend: Hero | null = null) => {
+    const token = realmRequestRef.current + 1
+    realmRequestRef.current = token
     setRealmHero(subject)
     setRealmFriend(friend)
     setIsRealmOpen(true)
+
+    const needsTerrain = (entry: Hero | null) =>
+      Boolean(
+        entry &&
+        (!entry.daily_contributions?.length ||
+          !entry.contribution_weeks?.length)
+      )
+
+    void (async () => {
+      if (needsTerrain(subject)) {
+        const forged = await forgeHeroProfile(subject.username)
+        if (realmRequestRef.current !== token) return
+        if (forged.hero) {
+          setRealmHero(forged.hero)
+          upsertLegend(forged.hero)
+        }
+      }
+      if (needsTerrain(friend) && friend) {
+        const forged = await forgeHeroProfile(friend.username)
+        if (realmRequestRef.current !== token) return
+        if (forged.hero) {
+          setRealmFriend(forged.hero)
+          upsertLegend(forged.hero)
+        }
+      }
+    })()
   }
 
   const closeRealm = () => {
+    realmRequestRef.current += 1
     setIsRealmOpen(false)
     setRealmFriend(null)
   }
@@ -718,12 +864,26 @@ export function App() {
     if (!clean || realmLoading) return
     setRealmLoading(true)
     setRealmError(null)
+
+    const knownHero = dedupedLegends.find(
+      (entry) => entry.username.toLowerCase() === clean
+    )
+    if (knownHero) {
+      setRealmHero(knownHero)
+      setRealmFriend(null)
+      setIsRealmOpen(true)
+      setRealmPromptOpen(false)
+      setRealmLoading(false)
+      return
+    }
+
     const forged = await forgeHeroProfile(clean)
     if (forged.hero) {
       setRealmHero(forged.hero)
       setRealmFriend(null)
       setIsRealmOpen(true)
       setRealmPromptOpen(false)
+      upsertLegend(forged.hero)
       void fetchLeaderboard()
     } else if (forged.status === 404) {
       setRealmError(
@@ -761,25 +921,42 @@ export function App() {
     }
   }
 
-  const marqueeLegends = useMemo<MarqueeEntry[]>(() => {
-    const entries = dedupedLegends.map((dev) => ({
-      username: dev.username,
-      avatar_url: dev.avatar_url,
-      hero_class: dev.hero_class,
-      level: dev.level,
-      xp: dev.xp ?? 0,
-      top_language: dev.top_language,
-    }))
-    if (entries.length > 0) return entries
-    return JUDGE_PRESETS.map((preset) => ({
-      username: preset.handle,
-      avatar_url: `https://github.com/${preset.handle}.png`,
-      hero_class: preset.heroClass,
-      level: preset.level,
-      xp: preset.xp,
-      top_language: preset.language,
-    }))
-  }, [dedupedLegends])
+  const openHowItWorks = () => {
+    setHowItWorksOpen(true)
+    window.history.pushState(null, '', '/how-it-works')
+    window.scrollTo({ top: 0, behavior: 'smooth' })
+  }
+
+  const closeHowItWorks = () => {
+    setHowItWorksOpen(false)
+    window.history.pushState(null, '', '/')
+    window.scrollTo({ top: 0, behavior: 'smooth' })
+  }
+
+  const tryFromHowItWorks = () => {
+    setHowItWorksOpen(false)
+    window.history.pushState(null, '', '/')
+    window.setTimeout(() => {
+      searchInputRef.current?.scrollIntoView({
+        behavior: 'smooth',
+        block: 'center',
+      })
+      searchInputRef.current?.focus()
+    }, 120)
+  }
+
+  const marqueeLegends = useMemo<MarqueeEntry[]>(
+    () =>
+      dedupedLegends.map((dev) => ({
+        username: dev.username,
+        avatar_url: dev.avatar_url,
+        hero_class: dev.hero_class,
+        level: dev.level,
+        xp: dev.xp ?? 0,
+        top_language: dev.top_language,
+      })),
+    [dedupedLegends]
+  )
 
   const marqueeRowA = useMemo(() => {
     const base = marqueeLegends.filter((_, index) => index % 2 === 0)
@@ -802,6 +979,18 @@ export function App() {
   useEffect(() => {
     leaderboardRef.current = leaderboard
   }, [leaderboard])
+
+  useEffect(() => {
+    const onPopState = () => {
+      const isHow =
+        window.location.pathname.startsWith('/how-it-works') ||
+        new URLSearchParams(window.location.search).get('page') ===
+        'how-it-works'
+      setHowItWorksOpen(isHow)
+    }
+    window.addEventListener('popstate', onPopState)
+    return () => window.removeEventListener('popstate', onPopState)
+  }, [])
 
   useEffect(() => {
     void fetchLeaderboard()
@@ -911,6 +1100,23 @@ export function App() {
     []
   )
 
+  if (howItWorksOpen) {
+    return (
+      <div className="relative min-h-screen overflow-x-hidden bg-[#070709] text-[#fafafa]">
+        <StarfieldBg />
+        <div className="relative z-10">
+          <HowItWorksPage
+            onBack={closeHowItWorks}
+            onTryIt={tryFromHowItWorks}
+          />
+        </div>
+        <div className="fixed bottom-4 right-4 z-30 font-mono text-[11px] text-zinc-400 opacity-60 transition-opacity hover:opacity-100">
+          Powered by Netlify
+        </div>
+      </div>
+    )
+  }
+
   return (
     <div className="relative min-h-screen overflow-x-hidden text-[#fafafa]">
       <div ref={spotlightRef} className="spotlight-aura" aria-hidden="true" />
@@ -934,7 +1140,7 @@ export function App() {
             <div className="flex items-center rounded-full border border-white/10 bg-white/[0.03] px-3 py-1.5">
               <span className="mr-2 h-1.5 w-1.5 animate-pulse rounded-full bg-emerald-400" />
               <span className="font-mono text-[10px] font-bold uppercase text-zinc-200">
-                {totalForgedCount} Legends Forged
+                {totalForgedCount}+ Legends Forged
               </span>
             </div>
           </div>
@@ -1053,8 +1259,9 @@ export function App() {
           </div>
 
           {heroError && (
-            <div className="mx-auto mt-4 max-w-xl rounded-2xl border border-red-500/40 bg-red-950/40 p-3.5 font-mono text-xs font-bold text-red-300">
+            <div className="relative mx-auto mt-4 w-full max-w-lg rounded-2xl border border-red-500/40 bg-red-950/40 p-3.5 font-mono text-xs font-bold text-red-300">
               {heroError}
+              {isRateLimitMessage(heroError) && <RateLimitWhy />}
             </div>
           )}
         </section>
@@ -1062,23 +1269,37 @@ export function App() {
         {/* Dual-row kinetic marquee */}
         <section className="relative mt-14 sm:mt-20" aria-label="Unwrapped heroes">
           <div className="marquee-mask overflow-hidden">
-            <div className="marquee-track marquee-left mb-3">
-              {marqueeRowA.map((entry, index) => (
-                <MarqueePill
-                  key={`a-${entry.username}-${index}`}
-                  entry={entry}
-                  onOpen={handleSummon}
-                />
-              ))}
+            <div className="marquee-track marquee-left mb-3 py-2">
+              {marqueeRowA.length > 0
+                ? marqueeRowA.map((entry, index) => (
+                  <MarqueePill
+                    key={`a-${entry.username}-${index}`}
+                    entry={entry}
+                    onOpen={handleSummon}
+                  />
+                ))
+                : Array.from({ length: 6 }).map((_, index) => (
+                  <div
+                    key={`a-skeleton-${index}`}
+                    className="mr-3 h-10 w-52 shrink-0 animate-pulse rounded-full bg-white/5"
+                  />
+                ))}
             </div>
-            <div className="marquee-track marquee-right">
-              {marqueeRowB.map((entry, index) => (
-                <MarqueePill
-                  key={`b-${entry.username}-${index}`}
-                  entry={entry}
-                  onOpen={handleSummon}
-                />
-              ))}
+            <div className="marquee-track marquee-right py-2">
+              {marqueeRowB.length > 0
+                ? marqueeRowB.map((entry, index) => (
+                  <MarqueePill
+                    key={`b-${entry.username}-${index}`}
+                    entry={entry}
+                    onOpen={handleSummon}
+                  />
+                ))
+                : Array.from({ length: 6 }).map((_, index) => (
+                  <div
+                    key={`b-skeleton-${index}`}
+                    className="mr-3 h-10 w-52 shrink-0 animate-pulse rounded-full bg-white/5"
+                  />
+                ))}
             </div>
           </div>
           <p className="mt-4 text-center text-xs uppercase tracking-[0.18em] text-zinc-400 sm:text-sm font-['JetBrains_Mono']">
@@ -1142,7 +1363,27 @@ export function App() {
                   </span>
                 </div>
 
-                {topFiveLegends.length === 0 ? (
+                {leaderboard === null ? (
+                  <div className="overflow-hidden rounded-2xl border border-white/10">
+                    {Array.from({ length: 5 }).map((_, index) => (
+                      <div
+                        key={`hall-skeleton-${index}`}
+                        className={`flex items-center justify-between px-3 py-3 ${index < 4 ? 'border-b border-white/10' : ''
+                          }`}
+                      >
+                        <div className="flex min-w-0 items-center">
+                          <div className="mr-3 h-7 w-7 shrink-0 animate-pulse rounded-full bg-white/10" />
+                          <div className="mr-3 h-9 w-9 shrink-0 animate-pulse rounded-full bg-white/10" />
+                          <div className="min-w-0">
+                            <div className="h-3 w-28 animate-pulse rounded-full bg-white/10" />
+                            <div className="mt-2 h-2 w-20 animate-pulse rounded-full bg-white/5" />
+                          </div>
+                        </div>
+                        <div className="ml-3 h-3 w-14 shrink-0 animate-pulse rounded-full bg-white/10" />
+                      </div>
+                    ))}
+                  </div>
+                ) : topFiveLegends.length === 0 ? (
                   <div className="rounded-2xl border border-dashed border-white/15 p-6 text-center font-mono text-[10px] uppercase tracking-wider text-zinc-300">
                     No legends unwrapped yet. Claim the first seat.
                   </div>
@@ -1239,6 +1480,13 @@ export function App() {
                 2026 GITHUB UNWRAPPED
               </span>
             </div>
+            <button
+              type="button"
+              onClick={openHowItWorks}
+              className="mb-3 cursor-pointer font-['JetBrains_Mono'] text-xs uppercase tracking-widest text-zinc-400 underline decoration-zinc-700 underline-offset-4 transition hover:text-[#00FF00] hover:decoration-[#00FF00] sm:mb-0"
+            >
+              How GitMyth Works
+            </button>
             <div className="font-['JetBrains_Mono'] text-xs tracking-[0.2em] text-[#00FF00]">
               CODE IS MYTHOLOGY
             </div>
@@ -1349,6 +1597,9 @@ export function App() {
               friend={vsFriend}
               loadingFriend={loadingFriend}
               compareError={vsCompareError}
+              compareErrorHelp={
+                isRateLimitMessage(vsCompareError) ? <RateLimitWhy /> : null
+              }
               onCompareIn3D={() => {
                 if (vsHero && vsFriend) openRealm(vsHero, vsFriend)
               }}
@@ -1451,7 +1702,7 @@ export function App() {
               <span className="mr-2 mb-2 font-mono text-[8px] uppercase tracking-wider text-zinc-300">
                 Quick picks
               </span>
-              {['torvalds', 'biilmann', 'gaearon', 'incrediblestand'].map(
+              {['torvalds', 'biilmann', 'gaearon', 'wadewegner'].map(
                 (handle) => (
                   <button
                     key={handle}
@@ -1468,6 +1719,7 @@ export function App() {
         </div>
       )}
 
+
       {isRealmOpen && realmHero && (
         <div className="fixed inset-0 z-50 overscroll-none bg-[#070709]">
           <QuestRealm3D
@@ -1475,7 +1727,6 @@ export function App() {
             friendHero={realmFriend}
             fullScreen
             onClose={closeRealm}
-            onSwitchUser={() => openRealmPrompt(realmHero.username)}
           />
         </div>
       )}

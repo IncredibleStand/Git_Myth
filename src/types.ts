@@ -43,6 +43,7 @@ export interface Hero {
   stars?: number
   stats_2025?: YearStats
   contribution_weeks?: ContributionWeek[]
+  daily_contributions?: ContributionDay[]
   updated_at?: string
 }
 

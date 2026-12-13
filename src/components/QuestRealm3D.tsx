@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import * as THREE from 'three'
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js'
+import { RateLimitWhy, isRateLimitMessage } from './RateLimitWhy'
 import type { ContributionWeek, Hero } from '../types'
 
 interface QuestRealm3DProps {
@@ -9,7 +10,6 @@ interface QuestRealm3DProps {
   compact?: boolean
   fullScreen?: boolean
   onClose?: () => void
-  onSwitchUser?: () => void
 }
 
 interface HoverInfo {
@@ -55,14 +55,6 @@ const LEVEL_COLORS = ['#212832', '#196c3b', '#26a641', '#39d353', '#00FF00']
 
 const CONTRIBUTION_START = new Date(Date.UTC(2025, 11, 28))
 
-function hashString(text: string): number {
-  let hash = 0
-  for (let i = 0; i < text.length; i += 1) {
-    hash = (hash * 31 + text.charCodeAt(i)) % 100000
-  }
-  return hash
-}
-
 function contributionDate(week: number, day: number): Date {
   const date = new Date(CONTRIBUTION_START)
   date.setUTCDate(date.getUTCDate() + week * 7 + day)
@@ -73,35 +65,14 @@ function fallbackWeeks(hero: Hero): ContributionWeek[] {
   if (hero.contribution_weeks && hero.contribution_weeks.length > 0) {
     return hero.contribution_weeks
   }
-  const seed = hashString(hero.username)
-  const bestIndex = Math.max(0, MONTHS_FULL.indexOf(hero.best_month ?? 'August'))
-  const commits = Math.max(1, hero.commits_2026)
-  const weeks: ContributionWeek[] = []
-
-  for (let week = 0; week < 53; week += 1) {
-    const days = []
-    for (let day = 0; day < 7; day += 1) {
-      const date = contributionDate(week, day).toISOString().slice(0, 10)
-      if (!date.startsWith('2026')) {
-        days.push({ date, count: 0, level: 0 })
-        continue
-      }
-      const weekend = day === 0 || day === 6
-      const distance = Math.abs(week - bestIndex * 4.33)
-      const seasonal =
-        0.55 + 0.45 * Math.max(0, Math.cos((distance / 52) * Math.PI * 2))
-      const noise = 0.35 + (((week * 13 + day * 7 + seed) % 11) / 10)
-      const count = Math.max(
-        0,
-        Math.round((commits / 180) * (weekend ? 0.35 : 1) * seasonal * noise)
-      )
-      const level =
-        count === 0 ? 0 : count < 3 ? 1 : count < 6 ? 2 : count < 11 ? 3 : 4
-      days.push({ date, count, level })
-    }
-    weeks.push(days)
-  }
-  return weeks
+  // No calendar data: render an honest empty grid instead of inventing activity.
+  return Array.from({ length: 53 }, (_, week) =>
+    Array.from({ length: 7 }, (_, day) => ({
+      date: contributionDate(week, day).toISOString().slice(0, 10),
+      count: 0,
+      level: 0,
+    }))
+  )
 }
 
 function monthRange(weeks: ContributionWeek[], month: number): [number, number] {
@@ -196,30 +167,219 @@ function disposeObject(object: THREE.Object3D) {
 }
 
 export function QuestRealm3D({
-  hero,
-  friendHero = null,
+  hero: initialHero,
+  friendHero: initialFriendHero = null,
   compact = false,
   fullScreen = false,
   onClose,
-  onSwitchUser,
 }: QuestRealm3DProps) {
   const containerRef = useRef<HTMLDivElement>(null)
+  const heroMarkerRef = useRef<HTMLDivElement>(null)
+  const friendMarkerRef = useRef<HTMLDivElement>(null)
   const apiRef = useRef<{
     select: (month: number | null) => void
     clear: () => void
   } | null>(null)
+  const [hero, setHero] = useState<Hero>(initialHero)
   const [activeMonth, setActiveMonth] = useState<number | null>(null)
   const [hovered, setHovered] = useState<HoverInfo | null>(null)
   const [inspected, setInspected] = useState<HoverInfo | null>(null)
   const [showHint, setShowHint] = useState(true)
   const [failed, setFailed] = useState(false)
+  const [heroAvatarFailed, setHeroAvatarFailed] = useState(false)
+  const [friendAvatarFailed, setFriendAvatarFailed] = useState(false)
+  const [challengerHero, setChallengerHero] = useState<Hero | null>(
+    initialFriendHero
+  )
+  const [vsInputOpen, setVsInputOpen] = useState(false)
+  const [vsInput, setVsInput] = useState('')
+  const [vsLoading, setVsLoading] = useState(false)
+  const [vsError, setVsError] = useState<string | null>(null)
+  const [quickPicks, setQuickPicks] = useState<string[]>([])
+  const [hydratingHero, setHydratingHero] = useState(
+    !initialHero.contribution_weeks?.length
+  )
+  const [hydratingOpponent, setHydratingOpponent] = useState(false)
+  const hydratingRef = useRef(hydratingHero || hydratingOpponent)
+
+  useEffect(() => {
+    hydratingRef.current = hydratingHero || hydratingOpponent
+  }, [hydratingHero, hydratingOpponent])
+
+  const opponent = challengerHero
+
+  useEffect(() => {
+    setHero(initialHero)
+  }, [initialHero])
+
+  useEffect(() => {
+    setChallengerHero(initialFriendHero)
+  }, [initialFriendHero])
+
+  useEffect(() => {
+    if (
+      hero.daily_contributions?.length &&
+      hero.contribution_weeks?.length
+    ) {
+      setHydratingHero(false)
+      return
+    }
+    let cancelled = false
+    setHydratingHero(true)
+    fetch(`/api/unwrap?u=${encodeURIComponent(hero.username)}`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ username: hero.username }),
+    })
+      .then((res) => (res.ok ? res.json() : null))
+      .then((data: { hero?: Hero } | null) => {
+        if (
+          !cancelled &&
+          data?.hero &&
+          data.hero.username.toLowerCase() === hero.username.toLowerCase() &&
+          (data.hero.daily_contributions?.length ||
+            data.hero.contribution_weeks?.length)
+        ) {
+          setHero(data.hero)
+        }
+      })
+      .catch(() => {
+        // Keep the honest empty grid if the calendar cannot be loaded.
+      })
+      .finally(() => {
+        if (!cancelled) setHydratingHero(false)
+      })
+    return () => {
+      cancelled = true
+    }
+  }, [
+    hero.username,
+    hero.daily_contributions,
+    hero.contribution_weeks,
+  ])
+
+  useEffect(() => {
+    if (!challengerHero) {
+      setHydratingOpponent(false)
+      return
+    }
+    if (
+      challengerHero.daily_contributions?.length &&
+      challengerHero.contribution_weeks?.length
+    ) {
+      setHydratingOpponent(false)
+      return
+    }
+    let cancelled = false
+    const requested = challengerHero.username
+    setHydratingOpponent(true)
+    fetch(`/api/unwrap?u=${encodeURIComponent(requested)}`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ username: requested }),
+    })
+      .then((res) => (res.ok ? res.json() : null))
+      .then((data: { hero?: Hero } | null) => {
+        if (
+          !cancelled &&
+          data?.hero &&
+          data.hero.username.toLowerCase() === requested.toLowerCase() &&
+          data.hero.daily_contributions?.length
+        ) {
+          setChallengerHero(data.hero)
+        }
+      })
+      .catch(() => {
+        // Keep the current opponent on failure.
+      })
+      .finally(() => {
+        if (!cancelled) setHydratingOpponent(false)
+      })
+    return () => {
+      cancelled = true
+    }
+  }, [challengerHero])
+
+  useEffect(() => {
+    setHeroAvatarFailed(false)
+  }, [hero.avatar_url])
+
+  useEffect(() => {
+    setFriendAvatarFailed(false)
+  }, [opponent?.avatar_url])
+
+  useEffect(() => {
+    if (!vsInputOpen) return
+    let cancelled = false
+    fetch('/api/leaderboard')
+      .then((res) => (res.ok ? res.json() : null))
+      .then(
+        (
+          data: { legends?: Hero[]; developers?: Hero[] } | null
+        ) => {
+          if (cancelled || !data) return
+          const roster = data.legends ?? data.developers ?? []
+          setQuickPicks(
+            roster
+              .map((entry) => entry.username)
+              .filter(
+                (username) =>
+                  username.toLowerCase() !== hero.username.toLowerCase()
+              )
+              .slice(0, 4)
+          )
+        }
+      )
+      .catch(() => {
+        // Quick picks are optional.
+      })
+    return () => {
+      cancelled = true
+    }
+  }, [vsInputOpen, hero.username])
+
+  const compareFriend = async () => {
+    const clean = vsInput.trim().replace(/^@+/, '').toLowerCase()
+    if (!clean || vsLoading) return
+    setVsLoading(true)
+    setVsError(null)
+    try {
+      const res = await fetch(`/api/unwrap?u=${encodeURIComponent(clean)}`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ username: clean }),
+      })
+      const data = (await res.json()) as { hero?: Hero; error?: string }
+      if (!res.ok || !data.hero) {
+        throw new Error(data.error || `Could not summon @${clean}.`)
+      }
+      if (data.hero.username.toLowerCase() !== clean) {
+        throw new Error(`Summoning mismatch for @${clean}. Try again.`)
+      }
+      setChallengerHero(data.hero)
+      setVsInputOpen(false)
+      setVsInput('')
+    } catch (err) {
+      setVsError(
+        err instanceof Error ? err.message : 'Could not summon that legend.'
+      )
+    } finally {
+      setVsLoading(false)
+    }
+  }
+
+  useEffect(() => {
+    if (!showHint) return
+    const timer = window.setTimeout(() => setShowHint(false), 4000)
+    return () => window.clearTimeout(timer)
+  }, [showHint])
 
   const isTouchDevice =
     typeof window !== 'undefined' &&
     window.matchMedia('(pointer: coarse)').matches
 
   const heroWeeks = fallbackWeeks(hero)
-  const friendWeeks = friendHero ? fallbackWeeks(friendHero) : null
+  const friendWeeks = opponent ? fallbackWeeks(opponent) : null
 
   const setChapter = useCallback((month: number | null) => {
     setActiveMonth(month)
@@ -356,13 +516,9 @@ export function QuestRealm3D({
     )
     const columns = heroWeeks.length
     const centerX = (columns - 1) / 2
-    const friendOffsetZ = friendHero ? -10.5 : 0
+    const friendOffsetZ = opponent ? -10.5 : 0
 
-    const buildGraph = (
-      weeks: ContributionWeek[],
-      offsetZ: number,
-      friend: boolean
-    ) => {
+    const buildGraph = (weeks: ContributionWeek[], offsetZ: number) => {
       const plinthGeometry = new THREE.BoxGeometry(columns + 2, 0.4, 9)
       const plinthMaterial = new THREE.MeshStandardMaterial({
         color: '#0d1117',
@@ -410,6 +566,7 @@ export function QuestRealm3D({
       const scale = new THREE.Vector3()
       const baseColors: THREE.Color[] = []
       const heights: number[] = []
+      const basePositions: THREE.Vector3[] = []
 
       weeks.forEach((week, weekIndex) => {
         week.forEach((day, dayIndex) => {
@@ -418,6 +575,7 @@ export function QuestRealm3D({
             day.level === 0 ? 0.18 : 0.35 + (day.count / maxCount) * 3.85
           heights.push(height)
           position.set(weekIndex - centerX, height / 2, dayIndex - 3 + offsetZ)
+          basePositions.push(position.clone())
           scale.set(1, height, 1)
           matrix.compose(position, new THREE.Quaternion(), scale)
           mesh.setMatrixAt(index, matrix)
@@ -430,24 +588,16 @@ export function QuestRealm3D({
       if (mesh.instanceColor) mesh.instanceColor.needsUpdate = true
       scene.add(mesh)
 
-      const nameplate = makeTextSprite(
-        `@${friend && friendHero ? friendHero.username : hero.username}`,
-        friend ? '#00E5FF' : '#00FF00',
-        friend ? 4.4 : 4.8
-      )
-      nameplate.position.set(-centerX + 4, 5.3, offsetZ)
-      scene.add(nameplate)
-
-      return { mesh, baseColors, heights, offsetZ }
+      return { mesh, baseColors, heights, basePositions, offsetZ }
     }
 
-    const heroGraph = buildGraph(heroWeeks, 0, false)
-    const friendGraph = friendHero
-      ? buildGraph(friendWeeks ?? fallbackWeeks(friendHero), friendOffsetZ, true)
+    const heroGraph = buildGraph(heroWeeks, 0)
+    const friendGraph = opponent
+      ? buildGraph(friendWeeks ?? fallbackWeeks(opponent), friendOffsetZ)
       : null
 
     const graphLight = new THREE.PointLight('#00FF00', 2.2, 45)
-    graphLight.position.set(0, 6, friendHero ? -5 : 0)
+    graphLight.position.set(0, 6, opponent ? -5 : 0)
     scene.add(graphLight)
 
     // Month labels along the front plinth edge
@@ -489,8 +639,8 @@ export function QuestRealm3D({
     scene.add(monthLight)
 
     const isNarrow = window.innerWidth < 768
-    const overviewLook = new THREE.Vector3(0, 1.6, friendHero ? -5 : 0)
-    const baseRadius = friendHero ? 54 : 44
+    const overviewLook = new THREE.Vector3(0, 1.6, opponent ? -5 : 0)
+    const baseRadius = opponent ? 54 : 44
     const overviewRadius = Math.min(
       68,
       baseRadius * Math.max(1, isNarrow ? 768 / window.innerWidth : 1)
@@ -599,7 +749,7 @@ export function QuestRealm3D({
       }
       const [start, end] = monthRange(heroWeeks, month)
       const xCenter = (start + end) / 2 - centerX
-      const look = new THREE.Vector3(xCenter, 1.6, friendHero ? -5 : 0)
+      const look = new THREE.Vector3(xCenter, 1.6, opponent ? -5 : 0)
       flyTo(look, isNarrow ? 20 : 16, 0.55, 1.02)
       applyMonthHighlight(month)
       monthLight.position.set(xCenter, 4, 0)
@@ -635,7 +785,7 @@ export function QuestRealm3D({
       const instance = hit.instanceId ?? 0
       const isFriend = Boolean(friendGraph && hit.object === friendGraph.mesh)
       const weeks = isFriend && friendWeeks ? friendWeeks : heroWeeks
-      const subject = isFriend && friendHero ? friendHero : hero
+      const subject = isFriend && opponent ? opponent : hero
       const weekIndex = Math.floor(instance / 7)
       const dayIndex = instance % 7
       const day = weeks[weekIndex]?.[dayIndex]
@@ -746,10 +896,101 @@ export function QuestRealm3D({
 
     const clock = new THREE.Clock()
     let frame = 0
+
+    const heroAnchor = new THREE.Object3D()
+    heroAnchor.position.set(-centerX + 5, 6.6, 0)
+    scene.add(heroAnchor)
+    const friendAnchor = opponent ? new THREE.Object3D() : null
+    if (friendAnchor) {
+      friendAnchor.position.set(-centerX + 5, 6.6, friendOffsetZ)
+      scene.add(friendAnchor)
+    }
+
+    const projected = new THREE.Vector3()
+    const cameraDirection = new THREE.Vector3()
+    const toAnchor = new THREE.Vector3()
+    const waveMatrix = new THREE.Matrix4()
+    const waveScale = new THREE.Vector3()
+    const wavePosition = new THREE.Vector3()
+    const waveColor = new THREE.Color()
+    const waveLow = new THREE.Color('#063B14')
+    const waveMid = new THREE.Color('#00C832')
+    const waveHigh = new THREE.Color('#00FF00')
+    const identityQuaternion = new THREE.Quaternion()
+    let wasHydrating = false
+
+    const paintWave = (
+      graph: typeof heroGraph,
+      elapsed: number
+    ) => {
+      graph.basePositions.forEach((base, index) => {
+        const weekIndex = Math.floor(index / 7)
+        const dayIndex = index % 7
+        const wave =
+          Math.sin(weekIndex * 0.35 - elapsed * 4.2) * 0.5 +
+          Math.cos(dayIndex * 0.85 + elapsed * 3.1) * 0.35 +
+          0.85
+        const beat = Math.pow(Math.max(0.12, wave * 0.55), 1.6)
+        const height = 0.22 + beat * 2.8
+        wavePosition.set(base.x, height / 2, base.z)
+        waveScale.set(1, height, 1)
+        waveMatrix.compose(wavePosition, identityQuaternion, waveScale)
+        graph.mesh.setMatrixAt(index, waveMatrix)
+        const tone = Math.min(1, beat)
+        if (tone < 0.5) {
+          waveColor.copy(waveLow).lerp(waveMid, tone * 2)
+        } else {
+          waveColor.copy(waveMid).lerp(waveHigh, (tone - 0.5) * 2)
+        }
+        graph.mesh.setColorAt(index, waveColor)
+      })
+      graph.mesh.instanceMatrix.needsUpdate = true
+      if (graph.mesh.instanceColor) graph.mesh.instanceColor.needsUpdate = true
+    }
+
+    const restoreGraph = (graph: typeof heroGraph) => {
+      graph.basePositions.forEach((base, index) => {
+        const height = graph.heights[index] ?? 0.2
+        wavePosition.set(base.x, height / 2, base.z)
+        waveScale.set(1, height, 1)
+        waveMatrix.compose(wavePosition, identityQuaternion, waveScale)
+        graph.mesh.setMatrixAt(index, waveMatrix)
+        graph.mesh.setColorAt(index, graph.baseColors[index])
+      })
+      graph.mesh.instanceMatrix.needsUpdate = true
+      if (graph.mesh.instanceColor) graph.mesh.instanceColor.needsUpdate = true
+    }
+
+    const placeMarker = (
+      anchor: THREE.Object3D | null,
+      element: HTMLDivElement | null
+    ) => {
+      if (!anchor || !element) return
+      projected.copy(anchor.position).project(camera)
+      camera.getWorldDirection(cameraDirection)
+      toAnchor.copy(anchor.position).sub(camera.position)
+      const inFront = toAnchor.dot(cameraDirection) > 0
+      const x = (projected.x * 0.5 + 0.5) * container.clientWidth
+      const y = (-projected.y * 0.5 + 0.5) * container.clientHeight
+      element.style.transform = `translate3d(${x}px, ${y}px, 0) translate(-50%, -100%)`
+      element.style.opacity = inFront ? '1' : '0'
+    }
+
     const animate = () => {
       frame = requestAnimationFrame(animate)
       const elapsed = clock.getElapsedTime()
       const now = performance.now()
+
+      const hydrating = hydratingRef.current
+      if (hydrating) {
+        paintWave(heroGraph, elapsed)
+        if (friendGraph) paintWave(friendGraph, elapsed)
+        wasHydrating = true
+      } else if (wasHydrating) {
+        restoreGraph(heroGraph)
+        if (friendGraph) restoreGraph(friendGraph)
+        wasHydrating = false
+      }
 
       starField.rotation.y += 0.00018
       fineStars.material.opacity = 0.78 + Math.sin(elapsed * 0.7) * 0.08
@@ -773,6 +1014,9 @@ export function QuestRealm3D({
       }
       if (!flight && now - lastInteraction > 2600) controls.autoRotate = true
       controls.update()
+
+      placeMarker(heroAnchor, heroMarkerRef.current)
+      placeMarker(friendAnchor, friendMarkerRef.current)
 
       hoverBox.material.opacity = 0.7 + Math.sin(elapsed * 6) * 0.25
       if (monthLight.userData.active) {
@@ -804,7 +1048,7 @@ export function QuestRealm3D({
         container.removeChild(renderer.domElement)
       }
     }
-  }, [hero, friendHero, compact])
+  }, [hero, opponent, compact])
 
   const hoveredYear = hovered
     ? new Date(`${hovered.date}T00:00:00Z`).getUTCFullYear()
@@ -812,15 +1056,74 @@ export function QuestRealm3D({
 
   return (
     <div
-      className={`relative h-full w-full select-none overflow-hidden bg-[#070709] ${
-        fullScreen ? '' : 'rounded-3xl border border-white/10'
-      }`}
+      className={`realm-root relative h-full w-full select-none overflow-hidden bg-[#070709] ${compact ? 'realm-compact' : ''
+        } ${fullScreen ? '' : 'rounded-3xl border border-white/10'}`}
     >
       <div
         ref={containerRef}
         className="absolute inset-0 touch-none"
         style={{ touchAction: 'none' }}
       />
+
+      {/* Projected hero marker */}
+      <div
+        ref={heroMarkerRef}
+        className="pointer-events-none absolute left-0 top-0 z-[6] flex select-none flex-col items-center"
+        style={{ willChange: 'transform', opacity: 0 }}
+      >
+        <div className="mb-2 flex aspect-square h-11 w-11 min-h-[44px] min-w-[44px] shrink-0 items-center justify-center overflow-hidden rounded-full border-2 border-[#00FF00] bg-[#0D0D12] shadow-[0_0_16px_rgba(0,255,0,0.45)]">
+          {heroAvatarFailed ? (
+            <span className="font-mono text-xs font-bold text-[#00FF00]">
+              {hero.username.slice(0, 2).toUpperCase()}
+            </span>
+          ) : (
+            <img
+              src={
+                hero.avatar_url ||
+                `https://avatars.githubusercontent.com/${hero.username}?s=160`
+              }
+              alt=""
+              draggable={false}
+              onError={() => setHeroAvatarFailed(true)}
+              className="block h-full w-full rounded-full object-cover object-center"
+            />
+          )}
+        </div>
+        <span className="font-['JetBrains_Mono'] text-xs font-semibold tracking-wide text-[#00FF00] drop-shadow-[0_2px_8px_rgba(0,0,0,0.9)] sm:text-sm">
+          @{hero.username}
+        </span>
+      </div>
+
+      {/* Projected friend marker */}
+      {opponent && (
+        <div
+          ref={friendMarkerRef}
+          className="pointer-events-none absolute left-0 top-0 z-[6] flex select-none flex-col items-center"
+          style={{ willChange: 'transform', opacity: 0 }}
+        >
+          <div className="mb-2 flex aspect-square h-11 w-11 min-h-[44px] min-w-[44px] shrink-0 items-center justify-center overflow-hidden rounded-full border-2 border-[#00E5FF] bg-[#0D0D12] shadow-[0_0_16px_rgba(0,229,255,0.45)]">
+            {friendAvatarFailed ? (
+              <span className="font-mono text-xs font-bold text-[#00E5FF]">
+                {opponent.username.slice(0, 2).toUpperCase()}
+              </span>
+            ) : (
+              <img
+                src={
+                  opponent.avatar_url ||
+                  `https://avatars.githubusercontent.com/${opponent.username}?s=160`
+                }
+                alt=""
+                draggable={false}
+                onError={() => setFriendAvatarFailed(true)}
+                className="block h-full w-full rounded-full object-cover object-center"
+              />
+            )}
+          </div>
+          <span className="font-['JetBrains_Mono'] text-xs font-semibold tracking-wide text-[#00E5FF] drop-shadow-[0_2px_8px_rgba(0,0,0,0.9)] sm:text-sm">
+            @{opponent.username}
+          </span>
+        </div>
+      )}
 
       {failed && (
         <div className="absolute inset-0 flex items-center justify-center px-6 text-center">
@@ -835,49 +1138,42 @@ export function QuestRealm3D({
         </div>
       )}
 
-      {/* Top bar */}
-      <div className="absolute inset-x-0 top-0 z-10 flex items-center justify-between px-4 pt-4">
+      {/* Top header */}
+      <div
+        data-hud="true"
+        className="pointer-events-none absolute left-3 right-3 top-3 z-30 flex items-center justify-between sm:left-5 sm:right-5 sm:top-5"
+      >
         <div className="flex min-w-0 items-center">
-          <span className="mr-2 truncate rounded-full border border-[#00FF00]/40 bg-black/55 px-2.5 py-1 font-mono text-[9px] font-bold text-[#00FF00] backdrop-blur">
+          <span className="pointer-events-auto truncate rounded-full border border-[#00FF00]/40 bg-black/55 px-2.5 py-1 font-mono text-[9px] font-bold text-[#00FF00] backdrop-blur">
             @{hero.username}
           </span>
-          {onSwitchUser && (
+          {opponent ? (
             <button
               type="button"
-              onClick={onSwitchUser}
-              className="mr-2 rounded-full border border-white/20 bg-black/55 px-2.5 py-1 font-mono text-[8px] font-bold uppercase text-zinc-200 backdrop-blur hover:border-[#00FF00] hover:text-white"
+              onClick={() => setChallengerHero(null)}
+              className="pointer-events-auto ml-2.5 flex cursor-pointer items-center rounded-full border border-cyan-400/50 bg-[#0D0D12]/90 px-3.5 py-1.5 font-['JetBrains_Mono'] text-xs font-semibold uppercase tracking-wider text-cyan-300 transition hover:border-cyan-300 hover:text-white"
             >
-              Switch user
+              <span className="truncate">VS @{opponent.username}</span>
+              <span className="ml-2 text-sm leading-none">×</span>
             </button>
-          )}
-          {friendHero && (
-            <span className="hidden truncate rounded-full border border-[#00E5FF]/40 bg-black/55 px-2.5 py-1 font-mono text-[9px] font-bold text-[#00E5FF] backdrop-blur min-[420px]:inline">
-              vs @{friendHero.username}
-            </span>
+          ) : (
+            <button
+              type="button"
+              onClick={() => setVsInputOpen((open) => !open)}
+              aria-expanded={vsInputOpen}
+              className="pointer-events-auto ml-2.5 cursor-pointer rounded-full border border-cyan-400/50 bg-[#0D0D12]/90 px-3.5 py-1.5 font-['JetBrains_Mono'] text-xs font-semibold uppercase tracking-wider text-cyan-300 transition hover:border-cyan-300 hover:text-white"
+            >
+              VS Friend
+            </button>
           )}
         </div>
         <div className="flex items-center">
-          <div className="mr-2 hidden items-center rounded-full border border-white/15 bg-black/55 px-3 py-1.5 backdrop-blur min-[400px]:flex">
-            <span className="mr-2 font-mono text-[8px] uppercase text-zinc-300">
-              Less
-            </span>
-            {LEVEL_COLORS.map((color) => (
-              <span
-                key={color}
-                className="mr-1 h-2.5 w-2.5 rounded-[2px] last:mr-0"
-                style={{ backgroundColor: color }}
-              />
-            ))}
-            <span className="ml-2 font-mono text-[8px] uppercase text-zinc-300">
-              More
-            </span>
-          </div>
           {fullScreen && onClose && (
             <button
               type="button"
               onClick={onClose}
               aria-label="Close 3D realm"
-              className="flex min-h-[40px] min-w-[40px] items-center justify-center rounded-full border border-white/20 bg-black/55 text-white backdrop-blur hover:border-[#ff3898]"
+              className="pointer-events-auto flex min-h-[40px] min-w-[40px] items-center justify-center rounded-full border border-white/20 bg-black/55 text-white backdrop-blur hover:border-[#ff3898]"
             >
               ✕
             </button>
@@ -885,23 +1181,104 @@ export function QuestRealm3D({
         </div>
       </div>
 
-      {/* Totals */}
-      <div className="pointer-events-none absolute right-4 top-16 z-10 text-right">
-        <div className="inline-block rounded-full border border-white/15 bg-black/55 px-3 py-1.5 font-mono text-[9px] font-bold text-white backdrop-blur">
-          {hero.commits_2026.toLocaleString()} contributions in 2026
-        </div>
-        {friendHero && (
-          <div className="mt-2 inline-block rounded-full border border-[#00E5FF]/40 bg-black/55 px-3 py-1.5 font-mono text-[9px] font-bold text-[#00E5FF] backdrop-blur">
-            @{friendHero.username}:{' '}
-            {friendHero.commits_2026.toLocaleString()}
+      {/* Legend + totals, hidden while the VS popover is open */}
+      {!vsInputOpen && (
+        <div
+          data-hud="true"
+          className="pointer-events-none absolute right-3 top-16 z-10 flex flex-col items-end sm:right-5 sm:top-[4.5rem]"
+        >
+          <div className="mt-2 flex justify-end">
+            <div className="flex items-center rounded-full border border-white/15 bg-black/55 px-3 py-1.5 backdrop-blur">
+              <span className="mr-2 font-mono text-[8px] uppercase text-zinc-300">
+                Less
+              </span>
+              {LEVEL_COLORS.map((color) => (
+                <span
+                  key={color}
+                  className="mr-1 h-2.5 w-2.5 rounded-[2px] last:mr-0"
+                  style={{ backgroundColor: color }}
+                />
+              ))}
+              <span className="ml-2 font-mono text-[8px] uppercase text-zinc-300">
+                More
+              </span>
+            </div>
           </div>
-        )}
-      </div>
+          <div className="mt-2 rounded-full border border-white/15 bg-black/55 px-3 py-1.5 font-mono text-[9px] font-bold text-white backdrop-blur">
+            {hero.commits_2026.toLocaleString()} contributions in 2026
+          </div>
+          {opponent && (
+            <div className="mt-2 rounded-full border border-[#00E5FF]/40 bg-black/55 px-3 py-1.5 font-mono text-[9px] font-bold text-[#00E5FF] backdrop-blur">
+              @{opponent.username}:{' '}
+              {opponent.commits_2026.toLocaleString()}
+            </div>
+          )}
+        </div>
+      )}
+
+      {/* VS friend popover */}
+      {vsInputOpen && !opponent && (
+        <div
+          data-hud="true"
+          className="pointer-events-auto absolute left-3 right-3 top-14 z-50 rounded-2xl border border-zinc-700/90 bg-[#0D0D12]/95 p-3 shadow-2xl sm:left-5 sm:right-auto sm:w-[380px]"
+        >
+          <div className="flex w-full items-center rounded-full border border-zinc-700/80 bg-[#14141B] py-1 pl-3.5 pr-1.5">
+            <span className="mr-1 font-mono text-sm font-bold text-zinc-300">
+              @
+            </span>
+            <input
+              value={vsInput}
+              onChange={(event) => setVsInput(event.target.value)}
+              onKeyDown={(event) => {
+                if (event.key === 'Enter') {
+                  event.preventDefault()
+                  void compareFriend()
+                }
+              }}
+              placeholder="friend-handle"
+              className="min-w-0 flex-1 bg-transparent text-sm text-white placeholder:text-zinc-400 focus:outline-none"
+            />
+            <button
+              type="button"
+              onClick={() => void compareFriend()}
+              disabled={vsLoading || !vsInput.trim()}
+              className="ml-2 shrink-0 rounded-full bg-[#00FF00] px-3.5 py-1.5 font-['JetBrains_Mono'] text-xs font-bold uppercase text-[#070709] hover:bg-[#66ff66] disabled:pointer-events-none disabled:opacity-50"
+            >
+              {vsLoading ? 'Forging…' : 'Compare'}
+            </button>
+          </div>
+
+          {quickPicks.length > 0 && (
+            <div className="flex flex-wrap items-center pt-2">
+              {quickPicks.map((handle) => (
+                <button
+                  key={handle}
+                  type="button"
+                  onClick={() => setVsInput(handle)}
+                  className="mr-1.5 mt-1 rounded-full border border-white/15 px-2 py-0.5 font-mono text-[8px] font-bold text-zinc-200 hover:border-[#00E5FF] hover:text-white"
+                >
+                  @{handle}
+                </button>
+              ))}
+            </div>
+          )}
+
+          {vsError && (
+            <div className="pt-2 font-mono text-[9px] font-bold leading-relaxed text-red-300">
+              {vsError}
+              {isRateLimitMessage(vsError) && <RateLimitWhy />}
+            </div>
+          )}
+        </div>
+      )}
 
       {/* Touch hint */}
-      {isTouchDevice && showHint && (
-        <div className="pointer-events-none absolute left-1/2 top-28 z-10 w-[92%] max-w-md -translate-x-1/2 text-center">
-          <div className="inline-block rounded-full border border-white/15 bg-black/55 px-3 py-1.5 font-mono text-[8px] uppercase leading-relaxed tracking-wider text-zinc-200 backdrop-blur transition-opacity duration-500">
+      {isTouchDevice && showHint && !vsInputOpen && (
+        <div
+          data-hud="true"
+          className="pointer-events-none absolute bottom-28 left-1/2 z-10 w-[92%] max-w-md -translate-x-1/2 text-center sm:bottom-24"
+        >
+          <div className="inline-block rounded-full border border-white/15 bg-black/55 px-3 py-1.5 font-mono text-[8px] uppercase leading-relaxed tracking-wider text-zinc-200 backdrop-blur">
             1 finger to orbit • 2 fingers to pinch &amp; pan • Tap any bar
           </div>
         </div>
@@ -939,7 +1316,8 @@ export function QuestRealm3D({
       )}
 
       {/* Bottom HUD stack */}
-      <div className="absolute inset-x-0 bottom-0 z-10 px-3 pb-[env(safe-area-inset-bottom,16px)] sm:px-6">
+      <div
+        data-hud="true" className="absolute inset-x-0 bottom-0 z-10 px-3 pb-[env(safe-area-inset-bottom,16px)] sm:px-6">
         {inspected && (
           <div className="mx-auto mb-2 flex max-w-4xl items-center justify-between rounded-2xl border border-white/15 bg-black/80 px-3 py-2 backdrop-blur-md">
             <div className="min-w-0">
@@ -981,11 +1359,10 @@ export function QuestRealm3D({
                 <button
                   type="button"
                   onClick={() => setChapter(null)}
-                  className={`mr-2 rounded-full px-2.5 py-1 font-mono text-[9px] font-bold uppercase transition-all ${
-                    activeMonth === null
-                      ? 'bg-[#00FF00] text-[#09090b] shadow-[0_0_16px_rgba(0,255,0,0.4)]'
-                      : 'border border-white/20 text-zinc-200 hover:border-[#00FF00] hover:text-white'
-                  }`}
+                  className={`mr-2 rounded-full px-2.5 py-1 font-mono text-[9px] font-bold uppercase transition-all ${activeMonth === null
+                    ? 'bg-[#00FF00] text-[#09090b] shadow-[0_0_16px_rgba(0,255,0,0.4)]'
+                    : 'border border-white/20 text-zinc-200 hover:border-[#00FF00] hover:text-white'
+                    }`}
                 >
                   Full Year
                 </button>
@@ -1016,7 +1393,7 @@ export function QuestRealm3D({
               </div>
             </div>
 
-            <div className="no-scrollbar mt-2.5 flex items-center justify-between overflow-x-auto">
+            <div className="no-scrollbar mt-2.5 flex items-center overflow-x-auto px-1 py-1">
               {MONTHS_SHORT.map((month, index) => {
                 const isActive = activeMonth === index
                 const ratio = monthCommitVolumes[index] / maxMonthVolume
@@ -1025,11 +1402,10 @@ export function QuestRealm3D({
                     key={month}
                     type="button"
                     onClick={() => setChapter(isActive ? null : index)}
-                    className={`mr-1 flex min-w-[38px] flex-col items-center rounded-lg py-1.5 font-['JetBrains_Mono'] text-[11px] font-bold transition-all last:mr-0 sm:min-w-[46px] ${
-                      isActive
+                    className={`mr-1 flex shrink-0 flex-col items-center rounded-lg px-2.5 py-1 font-['JetBrains_Mono'] text-[11px] font-bold transition-all ${isActive
                         ? 'bg-[#00FF00] text-black shadow-[0_0_16px_rgba(0,255,0,0.4)]'
                         : 'text-zinc-300 hover:text-white'
-                    }`}
+                      }`}
                   >
                     {month}
                     <span
@@ -1049,7 +1425,7 @@ export function QuestRealm3D({
       </div>
 
       {compact && (
-        <div className="pointer-events-none absolute bottom-3 right-3 z-10 hidden rounded-full border border-white/15 bg-black/55 px-3 py-1.5 font-mono text-[8px] font-bold uppercase text-zinc-300 backdrop-blur sm:block">
+        <div className="pointer-events-none absolute bottom-3 right-3 z-10 rounded-full border border-white/15 bg-black/55 px-3 py-1.5 font-mono text-[8px] font-bold uppercase text-zinc-300 backdrop-blur">
           drag to orbit
         </div>
       )}

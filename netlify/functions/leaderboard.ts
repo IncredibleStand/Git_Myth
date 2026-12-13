@@ -2,6 +2,7 @@ import { ensureSchema, getDb } from '../shared/db'
 import type { DatabaseLike } from '../shared/db'
 import type { Config } from '@netlify/functions'
 import { deriveHeroStats } from '../shared/hero-stats'
+import { computeRpgStats } from '../../shared/rpg'
 
 export const config: Config = {
   path: '/api/leaderboard',
@@ -82,6 +83,36 @@ const STARTER_LEGENDS: StarterLegend[] = [
     attack: 78,
     defense: 70,
     speed: 81,
+    questAccepted: false,
+  },
+  {
+    username: 'wadewegner',
+    name: 'Wade Wegner',
+    commits: 1300,
+    level: 49,
+    xp: 89265,
+    heroClass: 'Cloud Ranger',
+    language: 'Go',
+    longestStreak: 22,
+    bestMonth: 'September',
+    attack: 90,
+    defense: 80,
+    speed: 86,
+    questAccepted: false,
+  },
+  {
+    username: 'mluukkai',
+    name: 'Matti Luukkainen',
+    commits: 2487,
+    level: 30,
+    xp: 34095,
+    heroClass: 'React Arcanist',
+    language: 'JavaScript',
+    longestStreak: 59,
+    bestMonth: 'October',
+    attack: 84,
+    defense: 88,
+    speed: 72,
     questAccepted: false,
   },
 ]
@@ -171,35 +202,108 @@ export default async function handler(req: Request): Promise<Response> {
       `,
     ])
 
-    const enrichedDevelopers = (
-      developers as Array<Record<string, unknown>>
-    ).map((dev) => {
-      const { contribution_json, ...rest } = dev
-      const extra = deriveHeroStats({
-        username: String(dev.username ?? ''),
-        commits2026: Number(dev.commits_2026) || 0,
-        publicRepos: Number(dev.public_repos) || 0,
-        followers: Number(dev.followers) || 0,
-      })
-      const consistentStats = {
-        ...extra,
-        longest_streak:
-          Number(dev.longest_streak) || extra.longest_streak,
-        best_month:
-          typeof dev.best_month === 'string' && dev.best_month
-            ? dev.best_month
-            : extra.best_month,
-      }
-      let contribution_weeks: unknown = undefined
-      if (typeof contribution_json === 'string' && contribution_json) {
-        try {
-          contribution_weeks = JSON.parse(contribution_json)
-        } catch {
-          contribution_weeks = undefined
+    const enrichedDevelopers = await Promise.all(
+      (developers as Array<Record<string, unknown>>).map(async (dev) => {
+        const { contribution_json, daily_contributions, ...rest } = dev
+        const extra = deriveHeroStats({
+          username: String(dev.username ?? ''),
+          commits2026: Number(dev.commits_2026) || 0,
+          publicRepos: Number(dev.public_repos) || 0,
+          followers: Number(dev.followers) || 0,
+        })
+
+        let contribution_weeks: unknown = undefined
+        if (typeof contribution_json === 'string' && contribution_json) {
+          try {
+            contribution_weeks = JSON.parse(contribution_json)
+          } catch {
+            contribution_weeks = undefined
+          }
         }
-      }
-      return { ...rest, ...consistentStats, contribution_weeks }
-    })
+
+        let days: { date: string; count: number }[] = []
+        if (Array.isArray(daily_contributions)) {
+          days = daily_contributions as { date: string; count: number }[]
+        } else if (typeof daily_contributions === 'string') {
+          try {
+            days = JSON.parse(daily_contributions)
+          } catch {
+            days = []
+          }
+        }
+        if (days.length === 0 && Array.isArray(contribution_weeks)) {
+          days = (contribution_weeks as { date: string; count: number }[][])
+            .flat()
+            .filter((day) => day.date?.startsWith('2026'))
+        }
+
+        let computedActive = 0
+        let computedStreak = 0
+        let current = 0
+        for (const day of days
+          .filter((entry) => entry.date?.startsWith('2026'))
+          .sort((a, b) => a.date.localeCompare(b.date))) {
+          if (day.count > 0) {
+            computedActive += 1
+            current += 1
+            computedStreak = Math.max(computedStreak, current)
+          } else {
+            current = 0
+          }
+        }
+
+        const activeDays = Number(dev.active_days) || computedActive
+        const longestStreak =
+          Number(dev.longest_streak) || computedStreak
+        const stars = Number(dev.stars) || 0
+        const rpg = computeRpgStats({
+          commits2026: Number(dev.commits_2026) || 0,
+          activeDays,
+          longestStreak,
+          stars,
+        })
+
+        const storedXp = Number(dev.xp) || 0
+        if (
+          storedXp !== rpg.xp ||
+          Number(dev.level) !== rpg.level ||
+          Number(dev.attack) !== rpg.attack ||
+          Number(dev.defense) !== rpg.defense ||
+          Number(dev.speed) !== rpg.speed
+        ) {
+          await db.sql`
+            UPDATE developers
+            SET xp = ${rpg.xp}, level = ${rpg.level}, attack = ${rpg.attack},
+                defense = ${rpg.defense}, speed = ${rpg.speed}
+            WHERE LOWER(username) = ${String(dev.username ?? '').toLowerCase()}
+          `
+        }
+
+        const consistentStats = {
+          ...extra,
+          ...rpg,
+          active_days: activeDays,
+          longest_streak: longestStreak,
+          stars,
+          top_language:
+            typeof dev.top_language === 'string' &&
+            dev.top_language.trim() &&
+            dev.top_language.toLowerCase() !== 'unknown'
+              ? dev.top_language
+              : 'Polyglot',
+          best_month:
+            typeof dev.best_month === 'string' && dev.best_month
+              ? dev.best_month
+              : extra.best_month,
+        }
+        return {
+          ...rest,
+          ...consistentStats,
+          contribution_weeks,
+          daily_contributions: days,
+        }
+      })
+    )
 
     return Response.json(
       {
@@ -215,7 +319,7 @@ export default async function handler(req: Request): Promise<Response> {
       },
       {
         headers: {
-          'Cache-Control': 'no-store, max-age=0',
+          'Cache-Control': 'no-store, no-cache, must-revalidate, max-age=0',
         },
       }
     )

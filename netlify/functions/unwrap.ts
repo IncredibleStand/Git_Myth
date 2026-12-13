@@ -1,10 +1,18 @@
 import { GoogleGenAI, Type } from '@google/genai'
 import { ensureSchema, getDb } from '../shared/db'
 import type { Config } from '@netlify/functions'
-import { deriveHeroStats } from '../shared/hero-stats'
+import { computeRpgStats, levelForXp } from '../../shared/rpg'
 
 export const config: Config = {
   path: '/api/unwrap',
+}
+
+const NO_STORE_HEADERS = {
+  'Cache-Control': 'no-store, no-cache, must-revalidate, max-age=0',
+}
+
+function json(body: unknown, status = 200): Response {
+  return Response.json(body, { status, headers: NO_STORE_HEADERS })
 }
 
 interface UnwrapRequest {
@@ -25,15 +33,8 @@ interface GitHubRepo {
   language: string | null
   pushed_at: string
   stargazers_count: number
-}
-
-interface GitHubEvent {
-  type: string
-  created_at: string
-  payload?: {
-    size?: number
-    commits?: unknown[]
-  }
+  fork?: boolean
+  size?: number
 }
 
 interface AiNarrative {
@@ -45,6 +46,11 @@ interface AiNarrative {
 function clampStat(val: number): number {
   const n = Math.round(Number(val) || 65)
   return Math.max(45, Math.min(99, n))
+}
+
+function normalizeLanguage(value: unknown): string {
+  const text = typeof value === 'string' ? value.trim() : ''
+  return text && text.toLowerCase() !== 'unknown' ? text : 'Polyglot'
 }
 
 function heroClassFor(topLanguage: string): string {
@@ -62,6 +68,7 @@ function heroClassFor(topLanguage: string): string {
     Shell: 'Mecha Pilot',
     HTML: 'Interface Bard',
     CSS: 'Interface Bard',
+    Polyglot: 'Mythic Wanderer',
   }
   return map[topLanguage] ?? `${topLanguage} Vanguard`
 }
@@ -73,11 +80,12 @@ function deriveHeroFlavor(
   followers: number,
   level: number
 ) {
-  const seed = (topLanguage.length * 17 + commits + level) % 1000
+  const language = normalizeLanguage(topLanguage)
+  const seed = (language.length * 17 + commits + level) % 1000
   const weaponTypes = ['Blade', 'Staff', 'Hammer', 'Daggers', 'Cannon']
   return {
-    hero_class: heroClassFor(topLanguage),
-    signature_weapon: `${topLanguage} ${weaponTypes[seed % weaponTypes.length]} of Mainline`,
+    hero_class: heroClassFor(language),
+    signature_weapon: `${language} ${weaponTypes[seed % weaponTypes.length]} of Mainline`,
     attack: clampStat(58 + (commits % 32) + (level % 9)),
     defense: clampStat(54 + (publicRepos % 30) + (followers % 13)),
     speed: clampStat(60 + (commits % 24) + (seed % 15)),
@@ -99,63 +107,60 @@ function localNarrative(
   }
 }
 
-function computeMetrics(
-  user: GitHubUser,
+function computeRosterMetrics(
   repos: GitHubRepo[],
-  events: GitHubEvent[]
+  commits2026: number,
+  longestStreak: number,
+  bestMonth: string,
+  activeDays: number
 ) {
-  const langCounts: Record<string, number> = {}
-  let totalStars = 0
-  for (const repo of repos) {
-    totalStars += repo.stargazers_count || 0
-    if (repo.language) {
-      langCounts[repo.language] = (langCounts[repo.language] || 0) + 1
-    }
-  }
+  const owned = repos.filter((repo) => !repo.fork)
+  const active2026 = owned.filter(
+    (repo) =>
+      repo.pushed_at && new Date(repo.pushed_at).getUTCFullYear() === 2026
+  )
+  const pool = active2026.length > 0 ? active2026 : owned
 
-  const rankedLanguages = Object.entries(langCounts).sort(
+  const langWeights = new Map<string, number>()
+  for (const repo of pool) {
+    if (!repo.language) continue
+    langWeights.set(
+      repo.language,
+      (langWeights.get(repo.language) ?? 0) + Math.max(1, repo.size ?? 0)
+    )
+  }
+  const rankedLanguages = [...langWeights.entries()].sort(
     (a, b) => b[1] - a[1] || a[0].localeCompare(b[0])
   )
-  const fallbackLanguages = [
-    'TypeScript',
-    'Python',
-    'Rust',
-    'Go',
-    'JavaScript',
-    'C',
-  ]
+  const rawLanguage = rankedLanguages[0]?.[0]?.trim()
   const topLanguage =
-    rankedLanguages[0]?.[0] ??
-    fallbackLanguages[
-      hashString(user.login.toLowerCase()) % fallbackLanguages.length
-    ]
-
-  let pushCommits = 0
-  for (const ev of events) {
-    if (ev.type === 'PushEvent' && ev.created_at?.startsWith('2026')) {
-      pushCommits += ev.payload?.size || ev.payload?.commits?.length || 1
-    }
-  }
-
-  const repos2026 = repos.filter((r) => r.pushed_at?.startsWith('2026')).length
-  const commits2026 = Math.max(
-    pushCommits + repos2026 * 12,
-    user.public_repos * 4 + 24
+    rawLanguage && rawLanguage.toLowerCase() !== 'unknown'
+      ? rawLanguage
+      : 'Polyglot'
+  const totalStars = owned.reduce(
+    (sum, repo) => sum + (repo.stargazers_count || 0),
+    0
   )
 
-  const xp =
-    commits2026 * 15 +
-    user.public_repos * 40 +
-    user.followers * 12 +
-    totalStars * 8
-  const level = Math.max(1, Math.min(99, Math.floor(Math.sqrt(xp / 45)) + 1))
+  const rpg = computeRpgStats({
+    commits2026,
+    activeDays,
+    longestStreak,
+    stars: totalStars,
+  })
 
   return {
     commits_2026: commits2026,
     top_language: topLanguage,
-    xp,
-    level,
+    xp: rpg.xp,
+    level: rpg.level,
+    attack: rpg.attack,
+    defense: rpg.defense,
+    speed: rpg.speed,
     total_stars: totalStars,
+    longest_streak: longestStreak,
+    best_month: bestMonth,
+    active_days: activeDays,
   }
 }
 
@@ -184,27 +189,10 @@ const CONTRIBUTION_MONTHS = [
 
 const CONTRIBUTION_START = new Date(Date.UTC(2025, 11, 28))
 
-function hashString(text: string): number {
-  let hash = 0
-  for (let i = 0; i < text.length; i += 1) {
-    hash = (hash * 31 + text.charCodeAt(i)) % 100000
-  }
-  return hash
-}
-
 function contributionDate(week: number, day: number): Date {
   const date = new Date(CONTRIBUTION_START)
   date.setUTCDate(date.getUTCDate() + week * 7 + day)
   return date
-}
-
-function levelForCount(count: number, max: number): number {
-  if (count <= 0) return 0
-  const ratio = count / Math.max(1, max)
-  if (ratio <= 0.25) return 1
-  if (ratio <= 0.5) return 2
-  if (ratio <= 0.75) return 3
-  return 4
 }
 
 function buildContributionWeeks(
@@ -229,76 +217,48 @@ function buildContributionWeeks(
   return weeks
 }
 
-function bestMonthFromWeeks(weeks: ContributionWeek[]): string {
-  const totals = Array.from({ length: 12 }, () => 0)
-  for (const week of weeks) {
-    for (const day of week) {
-      if (!day.date.startsWith('2026')) continue
-      const month = new Date(`${day.date}T00:00:00Z`).getUTCMonth()
-      totals[month] += day.count
+function metricsFromDays(days: ContributionDay[]) {
+  const sorted = days
+    .filter((day) => day.date.startsWith('2026'))
+    .slice()
+    .sort((a, b) => a.date.localeCompare(b.date))
+  const activeDays = sorted.filter((day) => day.count > 0).length
+  let longestStreak = 0
+  let currentStreak = 0
+  for (const day of sorted) {
+    if (day.count > 0) {
+      currentStreak += 1
+      longestStreak = Math.max(longestStreak, currentStreak)
+    } else {
+      currentStreak = 0
     }
+  }
+  const monthly = Array.from({ length: 12 }, () => 0)
+  for (const day of sorted) {
+    monthly[new Date(`${day.date}T00:00:00Z`).getUTCMonth()] += day.count
   }
   let best = 0
   for (let month = 1; month < 12; month += 1) {
-    if (totals[month] > totals[best]) best = month
+    if (monthly[month] > monthly[best]) best = month
   }
-  return CONTRIBUTION_MONTHS[best]
+  return {
+    activeDays,
+    longestStreak,
+    bestMonth: CONTRIBUTION_MONTHS[best],
+  }
 }
 
-function fallbackContributionWeeks(
-  username: string,
-  commits: number,
-  streak: number,
-  bestMonth: string
-): ContributionWeek[] {
-  const seed = hashString(username)
-  const bestIndex = Math.max(0, CONTRIBUTION_MONTHS.indexOf(bestMonth))
-  const dayMap = new Map<string, { count: number; level: number }>()
-
-  for (let week = 0; week < 53; week += 1) {
-    for (let day = 0; day < 7; day += 1) {
-      const key = contributionDate(week, day).toISOString().slice(0, 10)
-      if (!key.startsWith('2026')) {
-        dayMap.set(key, { count: 0, level: 0 })
-        continue
-      }
-      const weekend = day === 0 || day === 6
-      const distance = Math.abs(week - bestIndex * 4.33)
-      const seasonal = 0.55 + 0.45 * Math.max(0, Math.cos((distance / 52) * Math.PI * 2))
-      const noise = 0.35 + (((week * 13 + day * 7 + seed) % 11) / 10)
-      const count = Math.max(
-        0,
-        Math.round((commits / 180) * (weekend ? 0.35 : 1) * seasonal * noise)
-      )
-      const level = count === 0 ? 0 : count < 3 ? 1 : count < 6 ? 2 : count < 11 ? 3 : 4
-      dayMap.set(key, { count, level })
-    }
-  }
-
-  const streakStart = new Date(Date.UTC(2026, (bestIndex + 9) % 12, 3))
-  for (let index = 0; index < Math.max(3, streak); index += 1) {
-    const date = new Date(streakStart)
-    date.setUTCDate(date.getUTCDate() + index)
-    const key = date.toISOString().slice(0, 10)
-    const existing = dayMap.get(key)
-    if (existing) {
-      dayMap.set(key, {
-        count: Math.max(3, existing.count),
-        level: Math.max(2, existing.level),
-      })
-    }
-  }
-
-  return buildContributionWeeks(dayMap)
-}
-
-function parseContributionHtml(html: string): ContributionWeek[] {
+function parseContributionHtml(html: string): {
+  weeks: ContributionWeek[]
+  days: ContributionDay[]
+  total: number
+} | null {
   const counts = new Map<string, number>()
   const tooltipRegex =
-    /<tool-tip[^>]*for="([^"]+)"[^>]*>(\d+) contributions? on [^<]*<\/tool-tip>/g
+    /<tool-tip[^>]*for="([^"]+)"[^>]*>([\d,]+) contributions? on [^<]*<\/tool-tip>/g
   let tooltip: RegExpExecArray | null
   while ((tooltip = tooltipRegex.exec(html))) {
-    counts.set(tooltip[1], Number(tooltip[2]))
+    counts.set(tooltip[1], Number(tooltip[2].replace(/,/g, '')))
   }
 
   const dayMap = new Map<string, { count: number; level: number }>()
@@ -314,68 +274,29 @@ function parseContributionHtml(html: string): ContributionWeek[] {
     dayMap.set(date, { count, level })
   }
 
-  return buildContributionWeeks(dayMap)
+  const days: ContributionDay[] = [...dayMap.entries()]
+    .map(([date, value]) => ({ date, count: value.count, level: value.level }))
+    .sort((a, b) => a.date.localeCompare(b.date))
+  if (days.length === 0) return null
+
+  const heading = html.match(/([\d,]+)\s+contributions?\s+in\s+2026/i)
+  const total = heading
+    ? Number(heading[1].replace(/,/g, ''))
+    : days.reduce((sum, day) => sum + day.count, 0)
+
+  return { weeks: buildContributionWeeks(dayMap), days, total }
 }
 
-async function fetchContributionGraphQL(
-  username: string
-): Promise<ContributionWeek[] | null> {
-  const token = process.env.GITHUB_TOKEN
-  if (!token) return null
-  try {
-    const res = await fetch('https://api.github.com/graphql', {
-      method: 'POST',
-      headers: {
-        Authorization: `bearer ${token}`,
-        'Content-Type': 'application/json',
-        'User-Agent': 'GitMyth-2026',
-      },
-      body: JSON.stringify({
-        query: `query($login:String!){ user(login:$login){ contributionsCollection(from:"2026-01-01T00:00:00Z", to:"2026-12-31T23:59:59Z"){ contributionCalendar{ weeks{ contributionDays{ date contributionCount } } } } } }`,
-        variables: { login: username },
-      }),
-    })
-    if (!res.ok) return null
-    const payload = (await res.json()) as {
-      data?: {
-        user?: {
-          contributionsCollection?: {
-            contributionCalendar?: {
-              weeks?: { contributionDays: { date: string; contributionCount: number }[] }[]
-            }
-          }
-        }
-      }
-    }
-    const weeks =
-      payload.data?.user?.contributionsCollection?.contributionCalendar?.weeks
-    if (!weeks || weeks.length === 0) return null
-    const max = Math.max(
-      1,
-      ...weeks.flatMap((week) =>
-        week.contributionDays.map((day) => day.contributionCount)
-      )
-    )
-    return weeks.map((week) =>
-      week.contributionDays.map((day) => ({
-        date: day.date,
-        count: day.contributionCount,
-        level: levelForCount(day.contributionCount, max),
-      }))
-    )
-  } catch {
-    return null
-  }
-}
-
-async function fetchContributionHtml(
-  username: string
-): Promise<ContributionWeek[] | null> {
+async function fetchContributionRange(
+  username: string,
+  from: string,
+  to: string
+) {
   try {
     const controller = new AbortController()
     const timer = setTimeout(() => controller.abort(), 8000)
     const res = await fetch(
-      `https://github.com/users/${encodeURIComponent(username)}/contributions?from=2026-01-01&to=2026-12-31`,
+      `https://github.com/users/${encodeURIComponent(username)}/contributions?from=${from}&to=${to}`,
       {
         headers: {
           'User-Agent': 'GitMyth-2026',
@@ -386,11 +307,7 @@ async function fetchContributionHtml(
     )
     clearTimeout(timer)
     if (!res.ok) return null
-    const weeks = parseContributionHtml(await res.text())
-    const total = weeks
-      .flat()
-      .reduce((sum, day) => sum + (day.date.startsWith('2026') ? day.count : 0), 0)
-    return total > 0 ? weeks : null
+    return parseContributionHtml(await res.text())
   } catch {
     return null
   }
@@ -438,24 +355,28 @@ async function fetchGitHubJson<T>(url: string): Promise<{ data?: T; status: numb
 
 export default async function handler(req: Request): Promise<Response> {
   if (req.method !== 'POST') {
-    return Response.json({ error: 'Method not allowed' }, { status: 405 })
+    return json({ error: 'Method not allowed' }, 405)
   }
 
   try {
     const body = (await req.json()) as UnwrapRequest
-    const rawUsername = (body.username || '').trim().replace(/^@/, '').toLowerCase()
-    const refresh = Boolean(body.refresh || body.forceRefresh)
+    const targetUser = (body.username || '')
+      .trim()
+      .replace(/^@+/, '')
+      .toLowerCase()
+    const refresh = Boolean(
+      body.refresh ||
+        body.forceRefresh ||
+        new URL(req.url).searchParams.get('refresh') === 'true'
+    )
 
-    if (!rawUsername) {
-      return Response.json({ error: 'GitHub username is required.' }, { status: 400 })
+    if (!targetUser) {
+      return json({ error: 'GitHub username is required.' }, 400)
     }
 
     const GITHUB_USERNAME = /^[a-z\d](?:[a-z\d]|-(?=[a-z\d])){0,38}$/i
-    if (!GITHUB_USERNAME.test(rawUsername)) {
-      return Response.json(
-        { error: `Enter a valid GitHub username.` },
-        { status: 400 }
-      )
+    if (!GITHUB_USERNAME.test(targetUser)) {
+      return json({ error: 'Enter a valid GitHub username.' }, 400)
     }
 
     const db = getDb()
@@ -463,84 +384,175 @@ export default async function handler(req: Request): Promise<Response> {
 
     if (!refresh) {
       const existing = await db.sql`
-        SELECT * FROM developers WHERE username = ${rawUsername} LIMIT 1
+        SELECT * FROM developers WHERE LOWER(username) = ${targetUser} LIMIT 1
       `
-      if (existing.length > 0) {
-        const row = existing[0] as Record<string, unknown>
-        const derived = deriveHeroStats({
-          username: String(row.username ?? rawUsername),
-          commits2026: Number(row.commits_2026) || 0,
-          publicRepos: Number(row.public_repos) || 0,
-          followers: Number(row.followers) || 0,
-        })
-        const extra = {
-          ...derived,
-          longest_streak:
-            Number(row.longest_streak) || derived.longest_streak,
-          best_month:
-            typeof row.best_month === 'string' && row.best_month
-              ? row.best_month
-              : derived.best_month,
-        }
+      const cachedRow = existing[0] as Record<string, unknown> | undefined
+      if (
+        cachedRow &&
+        String(cachedRow.username ?? '').toLowerCase() === targetUser
+      ) {
+        const row = cachedRow
         const storedWeeks = parseStoredWeeks(row.contribution_json)
-        const contributionWeeks =
-          storedWeeks ??
-          fallbackContributionWeeks(
-            String(row.username ?? rawUsername),
-            Number(row.commits_2026) || 0,
-            extra.longest_streak,
-            extra.best_month
-          )
-        return Response.json({
-          source: 'netlify-database-cache',
-          hero: { ...row, ...extra, contribution_weeks: contributionWeeks },
-        })
+        let parsedDaily: ContributionDay[] | null = null
+        if (Array.isArray(row.daily_contributions)) {
+          parsedDaily = row.daily_contributions as ContributionDay[]
+        } else if (typeof row.daily_contributions === 'string') {
+          try {
+            const parsed = JSON.parse(row.daily_contributions) as ContributionDay[]
+            if (Array.isArray(parsed)) parsedDaily = parsed
+          } catch {
+            parsedDaily = null
+          }
+        }
+        const storedDays =
+          parsedDaily && parsedDaily.length > 0
+            ? parsedDaily
+            : storedWeeks
+              ? storedWeeks.flat().filter((day) => day.date.startsWith('2026'))
+              : []
+        const storedTotal = storedDays
+          .filter((day) => day.date.startsWith('2026'))
+          .reduce((sum, day) => sum + (Number(day.count) || 0), 0)
+        const hasDailyHeatmap =
+          Array.isArray(parsedDaily) && parsedDaily.length >= 365
+        const isFresh =
+          storedWeeks !== null &&
+          storedDays.length > 0 &&
+          hasDailyHeatmap &&
+          storedTotal === Number(row.commits_2026)
+
+        if (isFresh) {
+          const storedMetrics = metricsFromDays(storedDays)
+          const cachedXp = Number(row.xp) || 0
+          return json({
+            source: 'netlify-database-cache',
+            hero: {
+              ...row,
+              level: levelForXp(cachedXp),
+              xp: cachedXp,
+              contribution_weeks: storedWeeks,
+              daily_contributions: storedDays,
+              active_days: Number(row.active_days) || storedMetrics.activeDays,
+              longest_streak:
+                Number(row.longest_streak) || storedMetrics.longestStreak,
+              best_month:
+                typeof row.best_month === 'string' && row.best_month
+                  ? row.best_month
+                  : storedMetrics.bestMonth,
+              top_language: normalizeLanguage(row.top_language),
+            },
+          })
+        }
       }
     }
 
-    const userRes = await fetchGitHubJson<GitHubUser>(
-      `https://api.github.com/users/${encodeURIComponent(rawUsername)}`
-    )
-    if (userRes.error || !userRes.data) {
-      return Response.json({ error: userRes.error }, { status: userRes.status })
-    }
-
-    const [reposRes, eventsRes] = await Promise.all([
-      fetchGitHubJson<GitHubRepo[]>(
-        `https://api.github.com/users/${encodeURIComponent(rawUsername)}/repos?per_page=100&sort=pushed`
+    // Fetch live profile, exact 2026 calendar, 2025 baseline, and owned repos.
+    const [userRes, calendar, calendar2025, reposRes] = await Promise.all([
+      fetchGitHubJson<GitHubUser>(
+        `https://api.github.com/users/${encodeURIComponent(targetUser)}`
       ),
-      fetchGitHubJson<GitHubEvent[]>(
-        `https://api.github.com/users/${encodeURIComponent(rawUsername)}/events/public?per_page=100`
+      fetchContributionRange(targetUser, '2026-01-01', '2026-12-31'),
+      fetchContributionRange(targetUser, '2025-01-01', '2025-12-31'),
+      fetchGitHubJson<GitHubRepo[]>(
+        `https://api.github.com/users/${encodeURIComponent(targetUser)}/repos?per_page=100&sort=pushed&type=owner`
       ),
     ])
 
-    const ghUser = userRes.data
-    const repos = reposRes.data || []
-    const events = eventsRes.data || []
-    const metrics = computeMetrics(ghUser, repos, events)
-    const eventDates = events
-      .filter((event) => event.created_at?.startsWith('2026'))
-      .map((event) => event.created_at.slice(0, 10))
-    const derivedStats = deriveHeroStats({
-      username: ghUser.login.toLowerCase(),
-      commits2026: metrics.commits_2026,
-      stars: metrics.total_stars,
-      publicRepos: ghUser.public_repos,
-      followers: ghUser.followers,
-      eventDates,
-    })
-    const contributionWeeks =
-      (await fetchContributionGraphQL(ghUser.login)) ??
-      (await fetchContributionHtml(ghUser.login)) ??
-      fallbackContributionWeeks(
-        ghUser.login.toLowerCase(),
-        metrics.commits_2026,
-        derivedStats.longest_streak,
-        derivedStats.best_month
+    if (userRes.status === 404) {
+      return json(
+        {
+          error: `Could not find GitHub user @${targetUser}. Check the handle and try again.`,
+        },
+        404
       )
+    }
+
+    if (userRes.status === 429) {
+      if (!calendar) {
+        return json(
+          {
+            error:
+              'Whoa, lots of legends forging right now! GitHub needs a quick breather—try again in a moment.',
+            isRateLimit: true,
+          },
+          429
+        )
+      }
+    } else if (userRes.error || !userRes.data) {
+      return json(
+        { error: userRes.error || `Could not load @${targetUser} from GitHub.` },
+        userRes.status || 502
+      )
+    }
+
+    if (!calendar) {
+      return json(
+        {
+          error: `Could not read @${targetUser}'s 2026 contribution calendar. Try again in a minute.`,
+        },
+        502
+      )
+    }
+
+    const ghUser: GitHubUser =
+      userRes.data ?? {
+        login: targetUser,
+        name: null,
+        avatar_url: `https://avatars.githubusercontent.com/${encodeURIComponent(targetUser)}`,
+        public_repos: 0,
+        followers: 0,
+      }
+    const repos = reposRes.data || []
+    const contributionWeeks = calendar.weeks
+    const calendarMetrics = metricsFromDays(calendar.days)
+    const metrics = computeRosterMetrics(
+      repos,
+      calendar.total,
+      calendarMetrics.longestStreak,
+      calendarMetrics.bestMonth,
+      calendarMetrics.activeDays
+    )
+
+    const stats2025 = calendar2025
+      ? (() => {
+          const past = metricsFromDays(calendar2025.days)
+          const bestDayCounts = new Map<string, number>()
+          for (const day of calendar2025.days) {
+            const label = new Date(`${day.date}T00:00:00Z`).toLocaleDateString(
+              'en-US',
+              { weekday: 'long', timeZone: 'UTC' }
+            )
+            bestDayCounts.set(label, (bestDayCounts.get(label) ?? 0) + day.count)
+          }
+          const bestDay =
+            [...bestDayCounts.entries()].sort((a, b) => b[1] - a[1])[0]?.[0] ??
+            'Thursday'
+          return {
+            commits: calendar2025.total,
+            longest_streak: past.longestStreak,
+            active_days: past.activeDays,
+            best_month: past.bestMonth,
+            best_day: bestDay,
+            stars: 0,
+          }
+        })()
+      : undefined
+
+    const weekdayTotals = new Map<string, number>()
+    for (const day of calendar.days) {
+      const label = new Date(`${day.date}T00:00:00Z`).toLocaleDateString(
+        'en-US',
+        { weekday: 'long', timeZone: 'UTC' }
+      )
+      weekdayTotals.set(label, (weekdayTotals.get(label) ?? 0) + day.count)
+    }
+    const bestDay2026 =
+      [...weekdayTotals.entries()].sort((a, b) => b[1] - a[1])[0]?.[0] ??
+      'Thursday'
+
     const heroStats = {
-      ...derivedStats,
-      best_month: bestMonthFromWeeks(contributionWeeks),
+      ...metrics,
+      best_day: bestDay2026,
     }
 
     const ai = new GoogleGenAI({})
@@ -625,7 +637,7 @@ Use the exact top language (${metrics.top_language}) and exact peak month (${her
       INSERT INTO developers (
         username, avatar_url, name, public_repos, followers, commits_2026,
         top_language, hero_class, hero_title, level, xp, attack, defense, speed,
-        signature_weapon, saga, roast, quest_2027, models_used, contribution_json, longest_streak, best_month, updated_at
+        signature_weapon, saga, roast, quest_2027, models_used, contribution_json, longest_streak, best_month, active_days, stars, daily_contributions, updated_at
       ) VALUES (
         ${canonicalUsername},
         ${ghUser.avatar_url},
@@ -638,9 +650,9 @@ Use the exact top language (${metrics.top_language}) and exact peak month (${her
         ${narrative.epithet},
         ${metrics.level},
         ${metrics.xp},
-        ${flavor.attack},
-        ${flavor.defense},
-        ${flavor.speed},
+        ${metrics.attack},
+        ${metrics.defense},
+        ${metrics.speed},
         ${flavor.signature_weapon},
         ${saga},
         ${narrative.roast},
@@ -649,6 +661,9 @@ Use the exact top language (${metrics.top_language}) and exact peak month (${her
         ${JSON.stringify(contributionWeeks)},
         ${heroStats.longest_streak},
         ${heroStats.best_month},
+        ${heroStats.active_days},
+        ${heroStats.total_stars},
+        ${JSON.stringify(calendar.days)}::jsonb,
         NOW()
       )
       ON CONFLICT (username) DO UPDATE SET
@@ -673,21 +688,26 @@ Use the exact top language (${metrics.top_language}) and exact peak month (${her
         contribution_json = EXCLUDED.contribution_json,
         longest_streak = EXCLUDED.longest_streak,
         best_month = EXCLUDED.best_month,
+        active_days = EXCLUDED.active_days,
+        stars = EXCLUDED.stars,
+        daily_contributions = EXCLUDED.daily_contributions,
         updated_at = NOW()
       RETURNING *
     `
 
-    return Response.json({
+    return json({
       source: responseSource,
       hero: {
         ...(upserted[0] as Record<string, unknown>),
         ...heroStats,
         contribution_weeks: contributionWeeks,
+        daily_contributions: calendar.days,
+        ...(stats2025 ? { stats_2025: stats2025 } : {}),
       },
     })
   } catch (err) {
     console.error('[DB ERROR]', err)
     const message = err instanceof Error ? err.message : 'Failed to unwrap developer.'
-    return Response.json({ error: message }, { status: 500 })
+    return json({ error: message }, 500)
   }
 }

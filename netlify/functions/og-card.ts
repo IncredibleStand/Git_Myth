@@ -5,6 +5,7 @@ import { getDb } from '../shared/db'
 import type { Config } from '@netlify/functions'
 import { Resvg } from '@resvg/resvg-js'
 import { deriveHeroStats } from '../shared/hero-stats'
+import { computeRpgStats, levelForXp } from '../../shared/rpg'
 
 export const config: Config = {
   path: '/api/og',
@@ -28,6 +29,8 @@ interface HeroRow {
   public_repos?: number
   followers?: number
   contribution_json?: string | null
+  active_days?: number
+  stars?: number
 }
 
 const FONT_FALLBACK_URL =
@@ -148,20 +151,28 @@ async function fetchAvatarDataUri(url: string | undefined): Promise<string | nul
 function fallbackHero(username: string): HeroRow {
   const clean = username.replace(/^@/, '').toLowerCase() || 'developer'
   const seed = seedFrom(clean)
+  const commits = 320 + (seed % 900)
+  const activeDays = 90 + (seed % 120)
+  const longestStreak = 8 + (seed % 22)
+  const stars = seed % 500
+  const rpg = computeRpgStats({
+    commits2026: commits,
+    activeDays,
+    longestStreak,
+    stars,
+  })
   return {
     username: clean,
     avatar_url: `https://avatars.githubusercontent.com/${encodeURIComponent(clean)}?s=240`,
     hero_class: 'Code Vanguard',
     signature_weapon: 'Mainline Blade',
-    level: 18 + (seed % 25),
-    xp: 4200 + (seed % 50) * 180,
-    commits_2026: 320 + (seed % 900),
-    attack: 68 + (seed % 28),
-    defense: 64 + ((seed * 3) % 30),
-    speed: 70 + ((seed * 7) % 25),
+    commits_2026: commits,
+    active_days: activeDays,
+    longest_streak: longestStreak,
+    stars,
     top_language: 'TypeScript',
     best_month: 'August',
-    longest_streak: 8 + (seed % 22),
+    ...rpg,
   }
 }
 
@@ -273,7 +284,7 @@ export default async function handler(req: Request): Promise<Response> {
     const target = userParam || challengerParam
     if (target) {
       const rows = (await db.sql`
-        SELECT username, avatar_url, hero_class, signature_weapon, level, xp, commits_2026, attack, defense, speed, top_language, public_repos, followers, contribution_json
+        SELECT username, avatar_url, hero_class, signature_weapon, level, xp, commits_2026, attack, defense, speed, top_language, public_repos, followers, contribution_json, active_days, stars, longest_streak, best_month
         FROM developers
         WHERE LOWER(username) = ${target}
         LIMIT 1
@@ -288,6 +299,18 @@ export default async function handler(req: Request): Promise<Response> {
           followers: row.followers || 0,
         })
         hero = { ...hero, ...row, ...extra }
+        hero = {
+          ...hero,
+          ...computeRpgStats({
+            commits2026: Number(row.commits_2026) || 0,
+            activeDays: Number(row.active_days) || Number(extra.active_days) || 0,
+            longestStreak:
+              Number(row.longest_streak) || Number(extra.longest_streak) || 0,
+            stars: Number(row.stars) || 0,
+          }),
+          level: levelForXp(Number(row.xp) || 0),
+          xp: Number(row.xp) || 0,
+        }
         if (row.contribution_json) {
           try {
             const weeks = JSON.parse(row.contribution_json) as {

@@ -1,4 +1,5 @@
 import { useState } from 'react'
+import type { ReactNode } from 'react'
 import { ArrowLeft, Check, Copy, Crown } from 'lucide-react'
 import type { Hero } from '../types'
 
@@ -9,6 +10,7 @@ interface VsChallengeViewProps {
   friend?: Hero | null
   loadingFriend?: boolean
   compareError?: string | null
+  compareErrorHelp?: ReactNode
   onCompareIn3D?: () => void
   onCompareAnother?: () => void
 }
@@ -33,6 +35,7 @@ export function VsChallengeView({
   friend = null,
   loadingFriend = false,
   compareError = null,
+  compareErrorHelp = null,
   onCompareIn3D,
   onCompareAnother,
 }: VsChallengeViewProps) {
@@ -307,8 +310,9 @@ export function VsChallengeView({
             </form>
 
             {compareError && (
-              <div className="mb-8 rounded-2xl border border-red-500/40 bg-red-950/40 p-3 font-mono text-xs font-bold text-red-300">
+              <div className="relative mx-auto mb-8 w-full max-w-lg rounded-2xl border border-red-500/40 bg-red-950/40 p-3 font-mono text-xs font-bold text-red-300">
                 {compareError}
+                {compareErrorHelp}
               </div>
             )}
 
