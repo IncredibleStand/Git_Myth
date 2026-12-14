@@ -993,6 +993,19 @@ export function App() {
   }, [])
 
   useEffect(() => {
+    const onSummon = (event: Event) => {
+      const username = (
+        event as CustomEvent<{ username?: string }>
+      ).detail?.username
+      if (!username) return
+      setUsernameInput(username)
+      void unwrapHero(username)
+    }
+    window.addEventListener('gitmyth:summon', onSummon)
+    return () => window.removeEventListener('gitmyth:summon', onSummon)
+  }, [unwrapHero])
+
+  useEffect(() => {
     void fetchLeaderboard()
     const match = window.location.pathname.match(/^\/hero\/([^/]+)/)
     if (match && match[1]) {
@@ -1100,6 +1113,12 @@ export function App() {
     []
   )
 
+  const heroNotFoundHandle =
+    heroError?.match(/GitHub user "([^"]+)" was not found/i)?.[1] ?? null
+  const heroErrorDisplay = heroNotFoundHandle
+    ? `No GitHub legend exists at @${heroNotFoundHandle} — check the spelling and try again`
+    : heroError
+
   if (howItWorksOpen) {
     return (
       <div className="relative min-h-screen overflow-x-hidden bg-[#070709] text-[#fafafa]">
@@ -1189,7 +1208,11 @@ export function App() {
               event.preventDefault()
               handleSummon(usernameInput)
             }}
-            className="mx-auto mt-8 w-full max-w-2xl rounded-[2rem] border border-white/10 bg-white/[0.04] p-2 backdrop-blur-md transition-all duration-300 focus-within:scale-[1.01] focus-within:border-[var(--accent)] sm:rounded-full"
+            className={`mx-auto mt-8 w-full max-w-2xl rounded-[2rem] border bg-white/[0.04] p-2 backdrop-blur-md transition-all duration-300 focus-within:scale-[1.01] sm:rounded-full ${
+              heroError
+                ? 'border-[#FF3B30]/60 focus-within:border-[#FF3B30]/60'
+                : 'border-white/10 focus-within:border-[var(--accent)]'
+            }`}
           >
             <div className="flex flex-col items-stretch rounded-[1.6rem] bg-black/25 p-1 sm:flex-row sm:items-center sm:rounded-full">
               <div className="flex flex-1 items-center px-3 py-2.5 sm:py-0">
@@ -1200,7 +1223,10 @@ export function App() {
                   ref={searchInputRef}
                   type="text"
                   value={usernameInput}
-                  onChange={(event) => setUsernameInput(event.target.value)}
+                  onChange={(event) => {
+                    setUsernameInput(event.target.value)
+                    if (heroError) setHeroError(null)
+                  }}
                   placeholder="github-username"
                   className="w-full min-w-0 bg-transparent font-mono text-sm text-white placeholder:text-zinc-300 focus:outline-none"
                 />
@@ -1216,6 +1242,33 @@ export function App() {
               </Magnetic>
             </div>
           </form>
+
+          {heroError && (
+            <div className="mx-auto mt-3 flex max-w-md items-center justify-between rounded-lg border border-white/15 border-l-2 border-l-[#FF3B30] bg-[#0B0B0B]/95 px-4 py-2.5 text-left shadow-[0_12px_32px_rgba(0,0,0,0.65)] font-inter">
+              <div className="flex min-w-0 items-start">
+                <span className="mr-3 mt-1 h-1.5 w-1.5 shrink-0 rounded-full bg-[#FF3B30]" />
+                <div className="min-w-0">
+                  <span className="mb-0.5 block font-mono text-[10px] uppercase tracking-[0.18em] text-[#FF5A52]">
+                    {isRateLimitMessage(heroError)
+                      ? 'LIVE-DATA PAUSE'
+                      : 'HANDLE NOT FOUND'}
+                  </span>
+                  <p className="text-xs font-medium text-white/90">
+                    {heroErrorDisplay}
+                  </p>
+                  {isRateLimitMessage(heroError) && <RateLimitWhy />}
+                </div>
+              </div>
+              <button
+                type="button"
+                onClick={() => setHeroError(null)}
+                aria-label="Dismiss notice"
+                className="ml-3 shrink-0 rounded px-1.5 py-0.5 text-xs text-white/40 transition-colors hover:text-white"
+              >
+                ✕
+              </button>
+            </div>
+          )}
 
           {/* Legend chips */}
           <div className="mt-6 flex flex-wrap items-center justify-center">
@@ -1239,7 +1292,10 @@ export function App() {
                   onMouseLeave={() => setPreviewPreset(null)}
                   onFocus={() => setPreviewPreset(preset.handle)}
                   onBlur={() => setPreviewPreset(null)}
-                  onClick={() => handleSummon(preset.handle)}
+                  onClick={() => {
+                    setHeroError(null)
+                    handleSummon(preset.handle)
+                  }}
                   className="rounded-full border border-white/10 bg-white/[0.03] px-4 py-2 font-mono text-[11px] font-bold text-zinc-200 transition-colors hover:border-[var(--accent)] hover:text-white"
                 >
                   @{preset.handle}
@@ -1250,20 +1306,16 @@ export function App() {
             {overdrive && (
               <button
                 type="button"
-                onClick={() => handleSummon('satoshi')}
+                onClick={() => {
+                  setHeroError(null)
+                  handleSummon('satoshi')
+                }}
                 className="mr-2 mb-2 rounded-full border border-[#ffd166] bg-[#ffd166]/10 px-4 py-2 font-mono text-[11px] font-bold text-[#ffd166] transition-colors hover:bg-[#ffd166] hover:text-[#09090b]"
               >
                 ✨ Secret Boss: @satoshi
               </button>
             )}
           </div>
-
-          {heroError && (
-            <div className="relative mx-auto mt-4 w-full max-w-lg rounded-2xl border border-red-500/40 bg-red-950/40 p-3.5 font-mono text-xs font-bold text-red-300">
-              {heroError}
-              {isRateLimitMessage(heroError) && <RateLimitWhy />}
-            </div>
-          )}
         </section>
 
         {/* Dual-row kinetic marquee */}

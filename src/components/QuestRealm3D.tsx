@@ -894,7 +894,7 @@ export function QuestRealm3D({
     const observer = new ResizeObserver(resize)
     observer.observe(container)
 
-    const clock = new THREE.Clock()
+    const startTime = performance.now()
     let frame = 0
 
     const heroAnchor = new THREE.Object3D()
@@ -978,7 +978,7 @@ export function QuestRealm3D({
 
     const animate = () => {
       frame = requestAnimationFrame(animate)
-      const elapsed = clock.getElapsedTime()
+      const elapsed = (performance.now() - startTime) * 0.001
       const now = performance.now()
 
       const hydrating = hydratingRef.current
