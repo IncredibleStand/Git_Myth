@@ -1,11 +1,10 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
-import type { ReactNode } from 'react'
+import type { PointerEvent as ReactPointerEvent, ReactNode } from 'react'
 import {
   ChevronLeft,
   ChevronRight,
   Pause,
   Play,
-  Sword,
   VolumeX,
   X,
 } from 'lucide-react'
@@ -79,6 +78,12 @@ export function StoryDeckModal({
   const [dragStartX, setDragStartX] = useState<number | null>(null)
   const [dragOffsetX, setDragOffsetX] = useState(0)
   const dragMovedRef = useRef(0)
+  const gestureRef = useRef<{
+    startX: number
+    startY: number
+    longPressed: boolean
+    timer: number | null
+  }>({ startX: 0, startY: 0, longPressed: false, timer: null })
 
   const activeTheme =
     CARD_THEMES.find((theme) => theme.id === cardTheme) ?? CARD_THEMES[0]
@@ -214,6 +219,61 @@ export function StoryDeckModal({
     setSlide((s) => (s > 0 ? s - 1 : 0))
   }, [])
 
+  const goToSlide = useCallback((index: number) => {
+    setSlideElapsedMs(0)
+    setSlide(Math.max(0, Math.min(SLIDE_COUNT - 1, index)))
+  }, [])
+
+  const beginGesture = (event: ReactPointerEvent<HTMLButtonElement>) => {
+    try {
+      event.currentTarget.setPointerCapture(event.pointerId)
+    } catch {
+      // Pointer capture is best-effort.
+    }
+    gestureRef.current.startX = event.clientX
+    gestureRef.current.startY = event.clientY
+    gestureRef.current.longPressed = false
+    if (gestureRef.current.timer) {
+      window.clearTimeout(gestureRef.current.timer)
+    }
+    gestureRef.current.timer = window.setTimeout(() => {
+      gestureRef.current.longPressed = true
+      setPaused(true)
+    }, 520)
+  }
+
+  const endGesture = (
+    event: ReactPointerEvent<HTMLButtonElement>,
+    side: 'prev' | 'next'
+  ) => {
+    const { startX, startY, longPressed, timer } = gestureRef.current
+    if (timer) window.clearTimeout(timer)
+    gestureRef.current.timer = null
+    if (longPressed) {
+      gestureRef.current.longPressed = false
+      return
+    }
+    const dx = event.clientX - startX
+    const dy = event.clientY - startY
+    if (Math.abs(dx) > 45 && Math.abs(dx) > Math.abs(dy)) {
+      if (dx > 0) prevSlide()
+      else nextSlide()
+      return
+    }
+    if (Math.abs(dx) < 12 && Math.abs(dy) < 12) {
+      if (side === 'prev') prevSlide()
+      else nextSlide()
+    }
+  }
+
+  const cancelGesture = () => {
+    if (gestureRef.current.timer) {
+      window.clearTimeout(gestureRef.current.timer)
+    }
+    gestureRef.current.timer = null
+    gestureRef.current.longPressed = false
+  }
+
   useEffect(() => {
     if (paused || drawer !== 'none' || slide >= SLIDE_COUNT - 1) return
     const interval = window.setInterval(() => {
@@ -264,17 +324,7 @@ export function StoryDeckModal({
   const isPlayingAudio = track !== 'muted' && !paused
 
   return (
-    <div className="fixed inset-0 z-50 bg-[#09090b]/95 flex items-center justify-center p-3 sm:p-6">
-      {/* Close button */}
-      <button
-        type="button"
-        onClick={onClose}
-        aria-label="Close Story Deck"
-        className="fixed top-4 right-4 z-50 w-10 h-10 rounded-full bg-white/10 hover:bg-white/20 text-white flex items-center justify-center cursor-pointer"
-      >
-        <X className="w-5 h-5" />
-      </button>
-
+    <div className="fixed inset-0 z-50 flex items-center justify-center bg-[#09090b]/95 p-0 md:p-6">
       {/* You vs 2025 drawer */}
       {drawer === 'year' && (
         <div className="animate-slideDown fixed inset-x-0 top-0 z-50 mx-auto max-w-[440px] rounded-b-3xl bg-[#f5f4ef] p-6 text-black shadow-2xl transition-transform duration-300">
@@ -337,11 +387,17 @@ export function StoryDeckModal({
       )}
 
       {/* Mobile-Aspect Story Card */}
-      <div className="max-w-[440px] w-full h-[min(88vh,860px)] rounded-[40px] overflow-hidden relative shadow-2xl select-none">
+      <div
+        className="fixed inset-0 z-40 h-[100dvh] w-full overflow-hidden bg-[#0B0B0E] select-none md:relative md:inset-auto md:z-auto md:my-auto md:h-[760px] md:w-[420px] md:max-w-[420px] md:rounded-[32px] md:shadow-2xl"
+        style={{
+          paddingTop: 'env(safe-area-inset-top)',
+          paddingBottom: 'env(safe-area-inset-bottom)',
+        }}
+      >
         {/* Top Story Chrome */}
         <div className="absolute top-0 left-0 right-0 z-30 p-4">
           {/* 8 Segmented Progress Bars */}
-          <div className="flex items-center mb-3">
+          <div className="mb-1 flex items-center">
             {Array.from({ length: SLIDE_COUNT }).map((_, idx) => {
               const isCompleted = idx < slide
               const isActive = idx === slide
@@ -353,13 +409,18 @@ export function StoryDeckModal({
                     : `${Math.min(100, (slideElapsedMs / SLIDE_DURATION_MS) * 100)}%`
                   : '0%'
               return (
-                <div
+                <button
                   key={idx}
-                  className={`flex-1 h-1 rounded-full bg-black/25 overflow-hidden ${idx < SLIDE_COUNT - 1 ? 'mr-1' : ''
+                  type="button"
+                  onClick={() => goToSlide(idx)}
+                  aria-label={`Go to slide ${idx + 1}`}
+                  className={`flex-1 cursor-pointer py-2.5 ${idx < SLIDE_COUNT - 1 ? 'mr-1' : ''
                     }`}
                 >
-                  <div className="h-full bg-white" style={{ width }} />
-                </div>
+                  <span className="block h-1 overflow-hidden rounded-full bg-black/25">
+                    <span className="block h-full bg-white" style={{ width }} />
+                  </span>
+                </button>
               )
             })}
           </div>
@@ -407,6 +468,14 @@ export function StoryDeckModal({
                 )}
                 {trackLabel}
               </button>
+              <button
+                type="button"
+                onClick={onClose}
+                aria-label="Close Story Deck"
+                className="ml-2 flex h-8 w-8 items-center justify-center rounded-full bg-black/25 text-white hover:bg-black/40"
+              >
+                <X className="h-4 w-4" />
+              </button>
             </div>
           </div>
         </div>
@@ -415,14 +484,18 @@ export function StoryDeckModal({
         <button
           type="button"
           aria-label="Previous Slide"
-          onClick={prevSlide}
-          className="absolute inset-y-16 left-0 w-1/2 z-20 cursor-pointer bg-transparent"
+          onPointerDown={beginGesture}
+          onPointerUp={(event) => endGesture(event, 'prev')}
+          onPointerCancel={cancelGesture}
+          className="absolute inset-y-16 left-0 z-20 w-[30%] cursor-pointer touch-pan-y bg-transparent"
         />
         <button
           type="button"
           aria-label="Next Slide"
-          onClick={nextSlide}
-          className="absolute inset-y-16 right-0 w-1/2 z-20 cursor-pointer bg-transparent"
+          onPointerDown={beginGesture}
+          onPointerUp={(event) => endGesture(event, 'next')}
+          onPointerCancel={cancelGesture}
+          className="absolute inset-y-16 right-0 z-20 w-[70%] cursor-pointer touch-pan-y bg-transparent"
         />
 
         {/* SLIDE 1: Electric Green */}
@@ -597,11 +670,10 @@ export function StoryDeckModal({
             </div>
             <div>
               <h2
-                className={`jelly-swirl jelly-delay-1 font-display ${
-                  hero.hero_class.length > 10
-                    ? 'text-[28px] sm:text-[34px]'
-                    : 'text-4xl sm:text-5xl'
-                } font-black uppercase tracking-tight leading-[1.08] max-w-full break-words mb-3`}
+                className={`jelly-swirl jelly-delay-1 font-display ${hero.hero_class.length > 10
+                  ? 'text-[28px] sm:text-[34px]'
+                  : 'text-4xl sm:text-5xl'
+                  } font-black uppercase tracking-tight leading-[1.08] max-w-full break-words mb-3`}
               >
                 {hero.hero_class}
               </h2>
@@ -865,11 +937,10 @@ export function StoryDeckModal({
                       event.stopPropagation()
                       selectCardStyle(index)
                     }}
-                    className={`mr-1.5 h-1.5 rounded-full transition-all last:mr-0 cursor-pointer ${
-                      cardStyle === st
-                        ? 'w-5 bg-white'
-                        : 'w-1.5 bg-zinc-600 hover:bg-zinc-400'
-                    }`}
+                    className={`mr-1.5 h-1.5 rounded-full transition-all last:mr-0 cursor-pointer ${cardStyle === st
+                      ? 'w-5 bg-white'
+                      : 'w-1.5 bg-zinc-600 hover:bg-zinc-400'
+                      }`}
                     aria-label={st}
                   />
                 ))}
@@ -889,11 +960,10 @@ export function StoryDeckModal({
                     }}
                     onPointerDown={(event) => event.stopPropagation()}
                     aria-label={theme.name}
-                    className={`relative z-20 mr-2 h-6 w-6 rounded-full last:mr-0 cursor-pointer transition-transform ${
-                      cardTheme === theme.id
-                        ? 'scale-110 ring-2 ring-white ring-offset-2 ring-offset-[#09090b]'
-                        : ''
-                    }`}
+                    className={`relative z-20 mr-2 h-6 w-6 rounded-full last:mr-0 cursor-pointer transition-transform ${cardTheme === theme.id
+                      ? 'scale-110 ring-2 ring-white ring-offset-2 ring-offset-[#09090b]'
+                      : ''
+                      }`}
                     style={{ backgroundColor: theme.accent }}
                   />
                 ))}
@@ -902,7 +972,7 @@ export function StoryDeckModal({
 
             {/* Bottom Actions */}
             <div className="jelly-rise jelly-delay-2 mt-2">
-              <div className="grid grid-cols-2 mb-2">
+              <div className="mb-2.5 grid w-full grid-cols-2">
                 <button
                   type="button"
                   onClick={() => setDrawer('share')}
@@ -923,31 +993,30 @@ export function StoryDeckModal({
                 </button>
               </div>
 
-              <div className="flex flex-wrap items-center justify-between font-mono text-[10px] text-zinc-200">
+              <div className="grid w-full grid-cols-3 font-mono text-[10px] text-zinc-200 sm:text-xs">
                 <button
                   type="button"
                   onClick={() => {
                     setSlide(0)
                     setSlideElapsedMs(0)
                   }}
-                  className="mb-1 mr-2 rounded-full border border-white/15 px-3 py-1.5 hover:border-white hover:text-white cursor-pointer"
+                  className="mr-1 flex w-full items-center justify-center whitespace-nowrap rounded-full border border-white/15 px-2 py-2.5 tracking-wider hover:border-white hover:text-white cursor-pointer sm:px-4"
                 >
                   ↻ REPLAY
                 </button>
                 <button
                   type="button"
                   onClick={() => setDrawer('year')}
-                  className="mb-1 mr-2 rounded-full border border-white/15 px-3 py-1.5 hover:border-white hover:text-white cursor-pointer"
+                  className="mx-1 flex w-full items-center justify-center whitespace-nowrap rounded-full border border-white/15 px-2 py-2.5 tracking-wider hover:border-white hover:text-white cursor-pointer sm:px-4"
                 >
-                  YOU VS 2025 ↑
+                  YOU VS 2025
                 </button>
                 <button
                   type="button"
                   onClick={() => onBattleHero(hero.username)}
-                  className="mb-1 flex items-center rounded-full border border-[#00FF00]/40 px-3 py-1.5 font-bold text-[#00FF00] hover:bg-[#00FF00] hover:text-[#09090b] cursor-pointer"
+                  className="ml-1 flex w-full items-center justify-center whitespace-nowrap rounded-full border border-[#00FF00]/40 px-2 py-2.5 font-bold tracking-wider text-[#00FF00] hover:bg-[#00FF00] hover:text-[#09090b] cursor-pointer sm:px-4"
                 >
-                  <Sword className="w-3 h-3 mr-1" />
-                  VS A FRIEND →
+                  VS FRIEND
                 </button>
               </div>
             </div>

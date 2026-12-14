@@ -711,7 +711,8 @@ Use the exact top language (${metrics.top_language}) and exact peak month (${her
       clearTimeout(timeout)
     }
 
-    const saga = `Across 2026, @${ghUser.login.toLowerCase()} forged ${metrics.commits_2026.toLocaleString()} commits in ${metrics.top_language} across ${ghUser.public_repos} public repositories. A ${heroStats.longest_streak}-day streak and a ${heroStats.best_month} surge turned the year into a legend.`
+    const monthArticle = /^[aeiou]/i.test(heroStats.best_month) ? 'an' : 'a'
+    const saga = `Across 2026, @${ghUser.login.toLowerCase()} forged ${metrics.commits_2026.toLocaleString()} commits in ${metrics.top_language} across ${ghUser.public_repos} public repositories. A ${heroStats.longest_streak}-day streak and ${monthArticle} ${heroStats.best_month} surge turned the year into a legend.`
 
     const canonicalUsername = ghUser.login.toLowerCase()
 

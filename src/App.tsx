@@ -1116,7 +1116,7 @@ export function App() {
   const heroNotFoundHandle =
     heroError?.match(/GitHub user "([^"]+)" was not found/i)?.[1] ?? null
   const heroErrorDisplay = heroNotFoundHandle
-    ? `No GitHub legend exists at @${heroNotFoundHandle} — check the spelling and try again`
+    ? `GitHub handle @${heroNotFoundHandle} does not exist. Check the spelling and try again`
     : heroError
 
   if (howItWorksOpen) {
@@ -1208,11 +1208,10 @@ export function App() {
               event.preventDefault()
               handleSummon(usernameInput)
             }}
-            className={`mx-auto mt-8 w-full max-w-2xl rounded-[2rem] border bg-white/[0.04] p-2 backdrop-blur-md transition-all duration-300 focus-within:scale-[1.01] sm:rounded-full ${
-              heroError
-                ? 'border-[#FF3B30]/60 focus-within:border-[#FF3B30]/60'
-                : 'border-white/10 focus-within:border-[var(--accent)]'
-            }`}
+            className={`mx-auto mt-8 w-full max-w-2xl rounded-[2rem] border bg-white/[0.04] p-2 backdrop-blur-md transition-all duration-300 focus-within:scale-[1.01] sm:rounded-full ${heroError
+              ? 'border-[#FF3B30]/60 focus-within:border-[#FF3B30]/60'
+              : 'border-white/10 focus-within:border-[var(--accent)]'
+              }`}
           >
             <div className="flex flex-col items-stretch rounded-[1.6rem] bg-black/25 p-1 sm:flex-row sm:items-center sm:rounded-full">
               <div className="flex flex-1 items-center px-3 py-2.5 sm:py-0">
