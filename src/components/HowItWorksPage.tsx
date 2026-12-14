@@ -271,6 +271,10 @@ export function HowItWorksPage({ onBack, onTryIt }: HowItWorksPageProps) {
             Unwrap a GitHub Handle
           </button>
         </section>
+
+        <div className="mt-10 text-right font-mono text-[10px] uppercase tracking-[0.2em] text-zinc-500">
+          Powered by Netlify
+        </div>
       </div>
     </div>
   )

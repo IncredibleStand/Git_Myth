@@ -1,5 +1,9 @@
 @import "tailwindcss";
 
+@theme {
+  --font-mono: "Poppins", -apple-system, BlinkMacSystemFont, sans-serif;
+}
+
 @layer base {
   :root {
     --bg: #070709;
@@ -66,8 +70,11 @@
 
   code,
   pre,
+  kbd,
+  samp,
   .font-mono {
-    font-family: "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+    font-family: "Poppins", -apple-system, BlinkMacSystemFont, sans-serif !important;
+    font-variant-numeric: tabular-nums;
   }
 
   .font-display {
@@ -211,8 +218,8 @@ a:active,
 /* ---------------------------------------------------------------- */
 
 .marquee-mask {
-  mask-image: linear-gradient(to right, transparent, #000 7%, #000 93%, transparent);
-  -webkit-mask-image: linear-gradient(to right, transparent, #000 7%, #000 93%, transparent);
+  mask-image: linear-gradient(to right, transparent, #000 10%, #000 90%, transparent);
+  -webkit-mask-image: linear-gradient(to right, transparent, #000 10%, #000 90%, transparent);
 }
 
 .no-scrollbar {

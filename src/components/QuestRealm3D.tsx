@@ -1089,7 +1089,7 @@ export function QuestRealm3D({
             />
           )}
         </div>
-        <span className="font-['JetBrains_Mono'] text-xs font-semibold tracking-wide text-[#00FF00] drop-shadow-[0_2px_8px_rgba(0,0,0,0.9)] sm:text-sm">
+        <span className="font-mono text-xs font-semibold tracking-wide text-[#00FF00] drop-shadow-[0_2px_8px_rgba(0,0,0,0.9)] sm:text-sm">
           @{hero.username}
         </span>
       </div>
@@ -1119,7 +1119,7 @@ export function QuestRealm3D({
               />
             )}
           </div>
-          <span className="font-['JetBrains_Mono'] text-xs font-semibold tracking-wide text-[#00E5FF] drop-shadow-[0_2px_8px_rgba(0,0,0,0.9)] sm:text-sm">
+          <span className="font-mono text-xs font-semibold tracking-wide text-[#00E5FF] drop-shadow-[0_2px_8px_rgba(0,0,0,0.9)] sm:text-sm">
             @{opponent.username}
           </span>
         </div>
@@ -1151,7 +1151,7 @@ export function QuestRealm3D({
             <button
               type="button"
               onClick={() => setChallengerHero(null)}
-              className="pointer-events-auto ml-2.5 flex cursor-pointer items-center rounded-full border border-cyan-400/50 bg-[#0D0D12]/90 px-3.5 py-1.5 font-['JetBrains_Mono'] text-xs font-semibold uppercase tracking-wider text-cyan-300 transition hover:border-cyan-300 hover:text-white"
+              className="pointer-events-auto ml-2.5 flex cursor-pointer items-center rounded-full border border-cyan-400/50 bg-[#0D0D12]/90 px-3.5 py-1.5 font-mono text-xs font-semibold uppercase tracking-wider text-cyan-300 transition hover:border-cyan-300 hover:text-white"
             >
               <span className="truncate">VS @{opponent.username}</span>
               <span className="ml-2 text-sm leading-none">×</span>
@@ -1161,7 +1161,7 @@ export function QuestRealm3D({
               type="button"
               onClick={() => setVsInputOpen((open) => !open)}
               aria-expanded={vsInputOpen}
-              className="pointer-events-auto ml-2.5 cursor-pointer rounded-full border border-cyan-400/50 bg-[#0D0D12]/90 px-3.5 py-1.5 font-['JetBrains_Mono'] text-xs font-semibold uppercase tracking-wider text-cyan-300 transition hover:border-cyan-300 hover:text-white"
+              className="pointer-events-auto ml-2.5 cursor-pointer rounded-full border border-cyan-400/50 bg-[#0D0D12]/90 px-3.5 py-1.5 font-mono text-xs font-semibold uppercase tracking-wider text-cyan-300 transition hover:border-cyan-300 hover:text-white"
             >
               VS Friend
             </button>
@@ -1242,7 +1242,7 @@ export function QuestRealm3D({
               type="button"
               onClick={() => void compareFriend()}
               disabled={vsLoading || !vsInput.trim()}
-              className="ml-2 shrink-0 rounded-full bg-[#00FF00] px-3.5 py-1.5 font-['JetBrains_Mono'] text-xs font-bold uppercase text-[#070709] hover:bg-[#66ff66] disabled:pointer-events-none disabled:opacity-50"
+              className="ml-2 shrink-0 rounded-full bg-[#00FF00] px-3.5 py-1.5 font-mono text-xs font-bold uppercase text-[#070709] hover:bg-[#66ff66] disabled:pointer-events-none disabled:opacity-50"
             >
               {vsLoading ? 'Forging…' : 'Compare'}
             </button>
@@ -1402,7 +1402,7 @@ export function QuestRealm3D({
                     key={month}
                     type="button"
                     onClick={() => setChapter(isActive ? null : index)}
-                    className={`mr-1 flex shrink-0 flex-col items-center rounded-lg px-2.5 py-1 font-['JetBrains_Mono'] text-[11px] font-bold transition-all ${isActive
+                    className={`mr-1 flex shrink-0 flex-col items-center rounded-lg px-2.5 py-1 font-mono text-[11px] font-bold transition-all ${isActive
                         ? 'bg-[#00FF00] text-black shadow-[0_0_16px_rgba(0,255,0,0.4)]'
                         : 'text-zinc-300 hover:text-white'
                       }`}

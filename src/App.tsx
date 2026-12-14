@@ -103,7 +103,7 @@ const MYTH_LOOKS: { className: string; style: CSSProperties }[] = [
   {
     className: 'font-bold uppercase',
     style: {
-      fontFamily: '"JetBrains Mono", monospace',
+      fontFamily: '"Poppins", monospace',
       color: '#ffffff',
     },
   },
@@ -449,7 +449,7 @@ function StoryLoadingCard({
         </div>
 
         <div className="mt-auto">
-          <div className="mb-3 flex items-center justify-between font-['JetBrains_Mono'] text-[11px] uppercase tracking-[0.16em]">
+          <div className="mb-3 flex items-center justify-between font-mono text-[11px] uppercase tracking-[0.16em]">
             <span className="flex items-center text-[#00FF00]">
               <span className="mr-2 h-1.5 w-1.5 animate-pulse rounded-full bg-[#00FF00]" />
               {phase.stage} • {Math.round(progress)}%
@@ -465,12 +465,12 @@ function StoryLoadingCard({
           <div className="mt-2.5 text-sm text-zinc-400">{phase.next}</div>
         </div>
 
-        <div className="mt-6 flex items-center justify-between border-t border-white/10 pt-6 font-['JetBrains_Mono'] text-[11px] tracking-[0.18em]">
+        <div className="mt-6 flex items-center justify-between border-t border-white/10 pt-6 font-mono text-[11px] tracking-[0.18em]">
           <span className="flex items-center text-white">
             <span className="mr-2 h-3 w-3 rounded-[3px] bg-[#00FF00]" />
             GITMYTH &apos;26
           </span>
-          <span className="text-zinc-400">2026 EDITION</span>
+          <span className="text-zinc-400">POWERED BY NETLIFY</span>
         </div>
       </div>
     </div>
@@ -497,6 +497,7 @@ export function App() {
   const [realmHero, setRealmHero] = useState<Hero | null>(null)
   const [realmFriend, setRealmFriend] = useState<Hero | null>(null)
   const [isRealmOpen, setIsRealmOpen] = useState(false)
+  const [previewLegend, setPreviewLegend] = useState<Hero | null>(null)
   const realmRequestRef = useRef(0)
   const previewFetchRef = useRef<string | null>(null)
   const [realmPromptOpen, setRealmPromptOpen] = useState(false)
@@ -1129,9 +1130,6 @@ export function App() {
             onTryIt={tryFromHowItWorks}
           />
         </div>
-        <div className="fixed bottom-4 right-4 z-30 font-mono text-[11px] text-zinc-400 opacity-60 transition-opacity hover:opacity-100">
-          Powered by Netlify
-        </div>
       </div>
     )
   }
@@ -1155,13 +1153,13 @@ export function App() {
             </span>
           </button>
 
-          <div className="flex items-center">
-            <div className="flex items-center rounded-full border border-white/10 bg-white/[0.03] px-3 py-1.5">
-              <span className="mr-2 h-1.5 w-1.5 animate-pulse rounded-full bg-emerald-400" />
-              <span className="font-mono text-[10px] font-bold uppercase text-zinc-200">
-                {totalForgedCount}+ Legends Forged
-              </span>
-            </div>
+          <div className="inline-flex items-baseline select-none">
+            <span className="mr-2 text-sm font-bold tracking-tight text-[#00FF00] tabular-nums sm:text-base">
+              {totalForgedCount}+
+            </span>
+            <span className="text-[10px] font-medium uppercase tracking-[0.22em] text-white/55 sm:text-[11px]">
+              Legends Forged
+            </span>
           </div>
         </div>
       </header>
@@ -1171,11 +1169,6 @@ export function App() {
       <main className="relative z-10 mx-auto w-full max-w-[1680px] px-4 pb-0 pt-10 sm:px-6 sm:pt-16 lg:px-10 2xl:px-16">
         {/* Hero stage */}
         <section className="relative mx-auto text-center">
-          <div className="mb-5 inline-flex rotate-6 items-center rounded-full border border-[var(--accent)]/50 bg-[#0b0b0f] px-4 py-2 font-mono text-[10px] font-bold uppercase tracking-wider text-[var(--accent)] shadow-[0_10px_40px_rgba(204,255,51,0.15)] md:absolute md:-top-2 md:right-0 md:mb-0">
-            <Sparkles className="mr-1.5 h-3 w-3" />
-            2026 Edition
-          </div>
-
           <h1 className="mx-auto mt-4 font-display text-[clamp(1.8rem,7vw,6.2rem)] font-extrabold leading-[0.9] tracking-tight">
             <span className="mask-line">
               <span className="mask-reveal block font-['Space_Grotesk'] font-bold text-white">
@@ -1208,7 +1201,7 @@ export function App() {
               event.preventDefault()
               handleSummon(usernameInput)
             }}
-            className={`mx-auto mt-8 w-full max-w-2xl rounded-[2rem] border bg-white/[0.04] p-2 backdrop-blur-md transition-all duration-300 focus-within:scale-[1.01] sm:rounded-full ${heroError
+            className={`mx-auto mt-8 w-full max-w-2xl rounded-[2rem] border bg-white/[0.04] p-2 shadow-[inset_0_1px_0_rgba(255,255,255,0.12),0_20px_50px_rgba(0,0,0,0.65)] backdrop-blur-md transition-all duration-300 focus-within:scale-[1.01] sm:rounded-full ${heroError
               ? 'border-[#FF3B30]/60 focus-within:border-[#FF3B30]/60'
               : 'border-white/10 focus-within:border-[var(--accent)]'
               }`}
@@ -1230,11 +1223,14 @@ export function App() {
                   className="w-full min-w-0 bg-transparent font-mono text-sm text-white placeholder:text-zinc-300 focus:outline-none"
                 />
               </div>
+              <span className="mr-3 hidden font-mono text-[10px] text-white/30 sm:inline-block">
+                ENTER ↵
+              </span>
               <Magnetic className="mt-1 sm:mt-0 sm:ml-2">
                 <button
                   type="submit"
                   disabled={loadingHero}
-                  className="w-full rounded-full bg-[var(--accent)] px-5 py-3 font-mono text-[11px] font-bold uppercase tracking-wide text-[#09090b] transition-transform hover:scale-[1.02] disabled:opacity-50 sm:w-auto"
+                  className="w-full rounded-full bg-[var(--accent)] px-5 py-3 font-mono text-[11px] font-bold uppercase tracking-wide text-[#09090b] transition-transform hover:scale-[1.02] active:scale-[0.98] disabled:opacity-50 sm:w-auto"
                 >
                   {loadingHero ? 'Summoning…' : 'UNWRAP LEGEND'}
                 </button>
@@ -1353,7 +1349,7 @@ export function App() {
                 ))}
             </div>
           </div>
-          <p className="mt-4 text-center text-xs uppercase tracking-[0.18em] text-zinc-400 sm:text-sm font-['JetBrains_Mono']">
+          <p className="mt-4 text-center text-xs uppercase tracking-[0.18em] text-zinc-400 sm:text-sm font-mono">
             <span className="font-semibold text-[#00FF00]">{totalForgedCount}+</span>{' '}
             legends unwrapped across GitHub
           </p>
@@ -1388,8 +1384,8 @@ export function App() {
                     3D Constellation
                   </span>
                 </div>
-                <div className="h-[300px] w-full sm:h-[340px]">
-                  <QuestRealm3D hero={featuredHero} compact />
+                <div className="h-[300px] w-full rounded-3xl bg-[radial-gradient(circle_at_50%_95%,rgba(0,255,0,0.09),transparent_68%)] shadow-[inset_0_1px_0_rgba(255,255,255,0.06)] sm:h-[340px]">
+                  <QuestRealm3D hero={previewLegend ?? featuredHero} compact />
                 </div>
                 <button
                   type="button"
@@ -1453,7 +1449,11 @@ export function App() {
                             handleSummon(dev.username)
                           }
                         }}
-                        className={`flex w-full cursor-pointer items-center justify-between px-3 py-3 text-left transition-colors hover:bg-white/[0.04] ${index < topFiveLegends.length - 1
+                        onMouseEnter={() => setPreviewLegend(dev)}
+                        onMouseLeave={() => setPreviewLegend(null)}
+                        onFocus={() => setPreviewLegend(dev)}
+                        onBlur={() => setPreviewLegend(null)}
+                        className={`flex w-full cursor-pointer items-center justify-between border-l-2 border-l-transparent px-3 py-3 text-left transition-all duration-200 hover:border-l-[#00FF00] hover:bg-white/[0.04] ${index < topFiveLegends.length - 1
                           ? 'border-b border-white/10'
                           : ''
                           }`}
@@ -1494,7 +1494,7 @@ export function App() {
                           </div>
                         </div>
                         <div className="ml-3 shrink-0 text-right">
-                          <div className="font-mono text-[10px] font-bold text-[#00FF00]">
+                          <div className="font-mono text-[10px] font-bold tabular-nums text-[#00FF00]">
                             {dev.xp.toLocaleString()}
                           </div>
                           <div className="font-mono text-[8px] uppercase text-zinc-300">
@@ -1510,7 +1510,7 @@ export function App() {
           </div>
         </section>
 
-        <footer className="relative mt-16 w-full overflow-hidden pb-12 pt-14 sm:pb-14 sm:pt-20">
+        <footer className="relative mt-16 w-full overflow-hidden pb-0 pt-14 sm:pt-20">
           <div className="h-px w-full bg-gradient-to-r from-transparent via-[#00FF00]/60 to-transparent" />
           <div className="pointer-events-none absolute inset-x-0 bottom-0 h-56 bg-[radial-gradient(ellipse_at_bottom,rgba(0,255,0,0.16),transparent_70%)]" />
           <div
@@ -1527,79 +1527,33 @@ export function App() {
           <div className="relative mx-auto flex max-w-6xl flex-wrap items-center justify-between px-4 pb-8 pt-6 sm:px-8">
             <div className="mb-3 flex items-center sm:mb-0">
               <GitMythLogo size={24} className="mr-2" />
-              <span className="font-['JetBrains_Mono'] text-xs tracking-[0.2em] text-zinc-200">
+              <span className="font-mono text-xs tracking-[0.2em] text-zinc-200">
                 2026 GITHUB UNWRAPPED
               </span>
             </div>
             <button
               type="button"
               onClick={openHowItWorks}
-              className="mb-3 cursor-pointer font-['JetBrains_Mono'] text-xs uppercase tracking-widest text-zinc-400 underline decoration-zinc-700 underline-offset-4 transition hover:text-[#00FF00] hover:decoration-[#00FF00] sm:mb-0"
+              className="mb-3 cursor-pointer font-mono text-xs uppercase tracking-widest text-zinc-400 underline decoration-zinc-700 underline-offset-4 transition hover:text-[#00FF00] hover:decoration-[#00FF00] sm:mb-0"
             >
               How GitMyth Works
             </button>
-            <div className="font-['JetBrains_Mono'] text-xs tracking-[0.2em] text-[#00FF00]">
-              CODE IS MYTHOLOGY
+            <div className="mb-3 font-mono text-xs uppercase tracking-[0.2em] text-zinc-400 sm:mb-0">
+              Powered by Netlify
             </div>
           </div>
 
-          <div className="relative mx-auto w-full max-w-6xl select-none px-4 sm:px-8">
-            <svg
-              viewBox="0 0 1120 260"
-              className="h-auto w-full overflow-visible"
-              role="img"
-              aria-label="GitMyth"
+          <div className="pointer-events-none relative w-full select-none overflow-hidden pb-0 pt-6">
+            <div
+              aria-hidden="true"
+              className="w-full bg-gradient-to-b from-[#4DFF4D] via-[#00FF00] to-[#009900] bg-clip-text text-center font-extrabold leading-[0.8] tracking-[-0.045em] text-[22vw] text-transparent [mask-image:linear-gradient(to_bottom,rgba(0,0,0,1)_38%,rgba(0,0,0,0.45)_72%,rgba(0,0,0,0)_98%)]"
             >
-              <defs>
-                <linearGradient
-                  id="gmFooterGrad"
-                  x1="0%"
-                  y1="0%"
-                  x2="100%"
-                  y2="100%"
-                >
-                  <stop offset="0%" stopColor="#00FF00" />
-                  <stop offset="50%" stopColor="#7CFF9B" />
-                  <stop offset="100%" stopColor="#00C853" />
-                </linearGradient>
-                <filter
-                  id="gmFooterGlow"
-                  x="-20%"
-                  y="-40%"
-                  width="140%"
-                  height="200%"
-                >
-                  <feDropShadow
-                    dx="0"
-                    dy="8"
-                    stdDeviation="18"
-                    floodColor="#00FF00"
-                    floodOpacity="0.35"
-                  />
-                </filter>
-              </defs>
-              <text
-                x="50%"
-                y="198"
-                textAnchor="middle"
-                fill="url(#gmFooterGrad)"
-                fontFamily="'Space Grotesk', sans-serif"
-                fontWeight="800"
-                fontSize="240"
-                letterSpacing="-6"
-                filter="url(#gmFooterGlow)"
-              >
-                GitMyth
-              </text>
-            </svg>
+              GitMyth
+            </div>
+            <div className="pointer-events-none absolute inset-x-0 bottom-0 h-[44%] bg-gradient-to-t from-[#050505] via-[#050505]/75 to-transparent" />
           </div>
         </footer>
       </main>
-
-      {/* Netlify watermark */}
-      <div className="fixed bottom-4 right-4 z-30 font-mono text-[11px] text-white opacity-60 transition-opacity hover:opacity-100">
-        Powered by Netlify
-      </div>
 
       {toast && (
         <div

@@ -530,7 +530,7 @@ export default async function handler(req: Request): Promise<Response> {
       ])
 
     if (userRes.status === 404 || calendarRes.status === 404) {
-      return json({ error: `GitHub user "${targetUser}" was not found.` }, 404)
+      return json({ error: `No GitHub legend exists at @${targetUser}` }, 404)
     }
 
     let ghUser: GitHubUser | null = userRes.data ?? null
@@ -538,7 +538,7 @@ export default async function handler(req: Request): Promise<Response> {
       const exists = await githubProfileExists(targetUser)
       if (!exists) {
         return json(
-          { error: `GitHub user "${targetUser}" was not found.` },
+          { error: `No GitHub legend exists at @${targetUser}` },
           404
         )
       }
