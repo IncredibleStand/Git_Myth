@@ -99,7 +99,7 @@ export function HowItWorksPage({ onBack, onTryIt }: HowItWorksPageProps) {
             onClick={onTryIt}
             className="rounded-full bg-[#00FF00] px-5 py-2 font-inter text-xs font-bold uppercase tracking-wider text-[#070709] shadow-[0_0_24px_rgba(0,255,0,0.35)] transition hover:brightness-110"
           >
-            Try it now
+            Unwrap now
           </button>
         </div>
       </div>
